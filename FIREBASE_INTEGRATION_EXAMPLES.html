@@ -1,0 +1,333 @@
+<!-- 
+FIREBASE INTEGRATION TEMPLATE
+This shows how to convert any Google Apps Script page to Firebase
+
+Key differences from Apps Script:
+1. Add Firebase script tags
+2. Import firebase-config.js
+3. Import firebaseAPI.js
+4. Replace google.script.run with async/await
+5. Use Promises instead of callbacks
+-->
+
+<!-- Example: Converting a fetch function -->
+
+<!-- BEFORE (Google Apps Script) -->
+<script>
+    fetchMenuItems() {
+        google.script.run
+            .withSuccessHandler((items) => {
+                this.menuItems = items;
+            })
+            .withFailureHandler((error) => {
+                console.error('Error:', error);
+            })
+            .getMenuItems();
+    }
+</script>
+
+<!-- AFTER (Firebase) -->
+<script>
+  async fetchMenuItems() {
+        try {
+            this.menuItems = await getMenuItems();
+        } catch (error) {
+            console.error('Error fetching items:', error);
+        }
+    }
+</script>
+
+<!-- EXAMPLE: Place Order -->
+
+<!-- BEFORE (Google Apps Script) -->
+<script>
+    placeOrder() {
+        const orderData = { ...};
+        google.script.run
+            .withSuccessHandler((result) => {
+                if (result.success) {
+                    this.orderDetails = result;
+                }
+            })
+            .submitOrder(orderData);
+    }
+</script>
+
+<!-- AFTER (Firebase) -->
+<script>
+  async placeOrder() {
+        const orderData = { ...};
+        try {
+            const result = await submitOrder(orderData);
+            if (result.success) {
+                this.orderDetails = result;
+            }
+        } catch (error) {
+            console.error('Error:', error);
+        }
+    }
+</script>
+
+<!-- REAL-TIME UPDATES EXAMPLE -->
+<script>
+    mounted() {
+        // Listen to orders in real-time
+        this.unsubscribe = listenToOrderUpdates((orders) => {
+            this.orders = orders;
+        });
+    },
+
+    unmounted() {
+        // Clean up listener
+        if (this.unsubscribe) {
+            this.unsubscribe();
+        }
+    }
+</script>
+
+<!-- AUTHENTICATION EXAMPLE -->
+<script>
+  async handleLogin() {
+        try {
+            const result = await authenticateUser(
+                this.loginForm.username,
+                this.loginForm.password
+            );
+
+            if (result.success) {
+                // Store user info
+                localStorage.setItem('user', JSON.stringify(result.user));
+
+                // Redirect or show dashboard
+                this.isLoggedIn = true;
+                this.currentUser = result.user;
+            } else {
+                this.loginError = result.message;
+            }
+        } catch (error) {
+            this.loginError = 'Login failed: ' + error.message;
+        }
+    }
+</script>
+
+<!-- IMAGE UPLOAD EXAMPLE -->
+<script>
+  async handleImageUpload(event) {
+        const file = event.target.files[0];
+
+        // Convert to Base64
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+            try {
+                const imageUrl = await uploadImage(
+                    e.target.result,
+                    file.name
+                );
+
+                this.menuItem.image = imageUrl;
+            } catch (error) {
+                console.error('Upload failed:', error);
+            }
+        };
+        reader.readAsDataURL(file);
+    }
+</script>
+
+<!-- INITIALIZATION -->
+<script>
+  async mounted() {
+        // Initialize database
+        await initializeDatabase();
+
+        // Load initial data
+        await Promise.all([
+            this.fetchMenuItems(),
+            this.fetchBanners(),
+            this.fetchBranches()
+        ]);
+    }
+</script>
+
+<!-- ERROR HANDLING PATTERN -->
+<script>
+  async loadData() {
+        try {
+            // Show loading state
+            this.loading = true;
+            this.error = null;
+
+            // Fetch data
+            const data = await getMenuItems();
+
+            if (!data || data.length === 0) {
+                this.error = 'No items found';
+                return;
+            }
+
+            this.items = data;
+
+        } catch (error) {
+            console.error('Error:', error);
+            this.error = error.message || 'Failed to load data';
+
+        } finally {
+            this.loading = false;
+        }
+    }
+</script>
+
+<!-- VALIDATION PATTERN -->
+<script>
+  async saveItem(item) {
+        // Validate
+        if (!item.name || !item.price) {
+            alert('Please fill required fields');
+            return;
+        }
+
+        try {
+            this.saving = true;
+
+            const result = item.id
+                ? await updateMenuItem(item.id, item)
+                : await addMenuItem(item);
+
+            if (result.success) {
+                this.items.push(result);
+                this.showMessage('Item saved successfully');
+            } else {
+                alert(result.message);
+            }
+
+        } catch (error) {
+            alert('Error: ' + error.message);
+        } finally {
+            this.saving = false;
+        }
+    }
+</script>
+
+<!-- PAGINATION EXAMPLE -->
+<script>
+  async fetchOrders(page = 1) {
+        try {
+            // Get all orders (Firebase doesn't have built-in pagination)
+            // For large datasets, implement custom pagination
+            const orders = await getOrders();
+
+            // Paginate
+            const pageSize = 10;
+            const start = (page - 1) * pageSize;
+            const end = start + pageSize;
+
+            this.orders = orders.slice(start, end);
+            this.totalPages = Math.ceil(orders.length / pageSize);
+            this.currentPage = page;
+
+        } catch (error) {
+            console.error('Error:', error);
+        }
+    }
+</script>
+
+<!-- FILTERING EXAMPLE -->
+<script>
+  async filterOrders() {
+        try {
+            const orders = await getOrders();
+
+            // Filter by status
+            this.filteredOrders = orders.filter(order => {
+                if (this.statusFilter && order.status !== this.statusFilter) {
+                    return false;
+                }
+
+                if (this.dateFilter) {
+                    const orderDate = new Date(order.timestamp).toDateString();
+                    if (orderDate !== this.dateFilter) return false;
+                }
+
+                return true;
+            });
+
+        } catch (error) {
+            console.error('Error:', error);
+        }
+    }
+</script>
+
+<!-- BATCH OPERATIONS -->
+<script>
+  async importMenuItems(items) {
+        try {
+            this.importing = true;
+
+            for (const item of items) {
+                await addMenuItem(item);
+                // Small delay to avoid rate limiting
+                await new Promise(resolve => setTimeout(resolve, 100));
+            }
+
+            alert('Import complete!');
+            await this.fetchMenuItems();
+
+        } catch (error) {
+            alert('Import failed: ' + error.message);
+        } finally {
+            this.importing = false;
+        }
+    }
+</script>
+
+<!-- EXPORTING DATA -->
+<script>
+  async exportOrders() {
+        try {
+            const orders = await getOrders();
+
+            // Convert to CSV
+            const csv = [
+                ['Order ID', 'Customer', 'Total', 'Status', 'Date'].join(','),
+                ...orders.map(o => [
+                    o.id,
+                    o.customerName,
+                    o.total,
+                    o.status,
+                    new Date(o.timestamp).toLocaleString()
+                ].join(','))
+            ].join('\n');
+
+            // Download
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'orders.csv';
+            a.click();
+            URL.revokeObjectURL(url);
+
+        } catch (error) {
+            alert('Export failed: ' + error.message);
+        }
+    }
+</script>
+
+<!-- CACHING STRATEGY -->
+<script>
+  async getMenuItemsCached() {
+        // Check cache first
+        const cached = sessionStorage.getItem('menuItems');
+        if (cached && this.cacheTime && Date.now() - this.cacheTime < 5 * 60 * 1000) {
+            return JSON.parse(cached);
+        }
+
+        // Fetch fresh
+        const items = await getMenuItems();
+
+        // Cache for 5 minutes
+        sessionStorage.setItem('menuItems', JSON.stringify(items));
+        this.cacheTime = Date.now();
+
+        return items;
+    }
+</script>

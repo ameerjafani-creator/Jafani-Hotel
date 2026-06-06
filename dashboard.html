@@ -1,0 +1,2487 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard - Menu Management</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.js"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <!-- Firebase Scripts -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="firebaseAPI.js"></script>
+  <style>
+    [v-cloak] {
+      display: none;
+    }
+
+    .sidebar-transition {
+      transition: transform 0.3s ease-in-out;
+    }
+
+    .fade-enter-active,
+    .fade-leave-active {
+      transition: opacity 0.3s;
+    }
+
+    .fade-enter-from,
+    .fade-leave-to {
+      opacity: 0;
+    }
+
+    /* Print styles for receipt */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+
+      #admin-receipt-content,
+      #admin-receipt-content * {
+        visibility: visible;
+      }
+
+      #admin-receipt-content {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 80mm;
+        font-family: 'Courier New', monospace;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+    }
+
+    .receipt-paper {
+      background: white;
+      color: black;
+      font-family: 'Courier New', monospace;
+      width: 80mm;
+      margin: 0 auto;
+      padding: 10mm;
+    }
+
+    .receipt-line {
+      border-bottom: 1px dashed #000;
+      margin: 8px 0;
+    }
+
+    .receipt-double-line {
+      border-bottom: 3px double #000;
+      margin: 8px 0;
+    }
+  </style>
+</head>
+
+<body class="bg-[#0d0d0d] text-white font-sans">
+  <div id="app" v-cloak>
+    <!-- Login Screen -->
+    <div v-if="!isLoggedIn" class="min-h-screen flex items-center justify-center bg-[#0d0d0d]">
+      <div class="bg-[#121212] p-8 rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)] w-full max-w-md">
+        <h2 class="text-3xl font-bold mb-6 text-center text-yellow-400">Admin Login</h2>
+
+        <form @submit.prevent="handleLogin">
+          <div class="mb-4">
+            <label class="block text-gray-400 text-sm font-bold mb-2">Username</label>
+            <input v-model="loginForm.username" type="text" required
+              class="w-full px-4 py-3 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+          </div>
+
+          <div class="mb-6">
+            <label class="block text-gray-400 text-sm font-bold mb-2">Password</label>
+            <input v-model="loginForm.password" type="password" required
+              class="w-full px-4 py-3 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+          </div>
+
+          <div v-if="loginError" class="mb-4 p-3 bg-red-900 text-red-200 rounded-lg text-sm">
+            <i class="fas fa-exclamation-circle mr-2"></i>{{ loginError }}
+          </div>
+
+          <button type="submit" :disabled="loggingIn"
+            class="w-full bg-yellow-400 text-black font-bold py-3 px-4 rounded-lg hover:bg-yellow-300 transition-colors disabled:opacity-50">
+            <span v-if="!loggingIn">Login</span>
+            <span v-else><i class="fas fa-spinner fa-spin mr-2"></i>Logging in...</span>
+          </button>
+        </form>
+
+        <p class="text-gray-500 text-sm mt-4 text-center">
+          Admin Staff Portal
+        </p>
+      </div>
+    </div>
+
+    <!-- Dashboard -->
+    <div v-else class="flex h-screen">
+      <!-- Sidebar -->
+      <div
+        :class="['bg-[#121212] w-64 h-full sidebar-transition', sidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0']"
+        class="fixed md:relative z-40">
+        <div class="p-4 border-b border-gray-800">
+          <h1 class="text-2xl font-bold text-yellow-400">MRI Food Admin</h1>
+          <p class="text-sm text-gray-400 mt-1">Welcome, {{ currentUser.username }}</p>
+        </div>
+
+        <nav class="p-4">
+          <button @click="currentView = 'dashboard'" :class="['w-full text-left px-4 py-3 rounded-lg mb-2 transition-colors', 
+                     currentView === 'dashboard' ? 'bg-yellow-400 text-black' : 'hover:bg-[#1a1a1a]']">
+            <i class="fas fa-chart-line mr-3"></i>Dashboard
+          </button>
+
+          <button @click="currentView = 'items'" :class="['w-full text-left px-4 py-3 rounded-lg mb-2 transition-colors', 
+                     currentView === 'items' ? 'bg-yellow-400 text-black' : 'hover:bg-[#1a1a1a]']">
+            <i class="fas fa-utensils mr-3"></i>Manage Items
+          </button>
+
+          <button @click="currentView = 'orders'" :class="['w-full text-left px-4 py-3 rounded-lg mb-2 transition-colors', 
+                     currentView === 'orders' ? 'bg-yellow-400 text-black' : 'hover:bg-[#1a1a1a]']">
+            <i class="fas fa-shopping-bag mr-3"></i>Orders
+          </button>
+
+          <button @click="currentView = 'users'" :class="['w-full text-left px-4 py-3 rounded-lg mb-2 transition-colors', 
+                     currentView === 'users' ? 'bg-yellow-400 text-black' : 'hover:bg-[#1a1a1a]']">
+            <i class="fas fa-users mr-3"></i>Manage Users
+          </button>
+
+          <button @click="currentView = 'branches'" :class="['w-full text-left px-4 py-3 rounded-lg mb-2 transition-colors', 
+                     currentView === 'branches' ? 'bg-yellow-400 text-black' : 'hover:bg-[#1a1a1a]']">
+            <i class="fas fa-store mr-3"></i>Branches
+          </button>
+
+          <button @click="currentView = 'banners'" :class="['w-full text-left px-4 py-3 rounded-lg mb-2 transition-colors', 
+                     currentView === 'banners' ? 'bg-yellow-400 text-black' : 'hover:bg-[#1a1a1a]']">
+            <i class="fas fa-images mr-3"></i>Banners
+          </button>
+
+          <button @click="logout"
+            class="w-full text-left px-4 py-3 rounded-lg hover:bg-red-900 transition-colors text-red-400">
+            <i class="fas fa-sign-out-alt mr-3"></i>Logout
+          </button>
+        </nav>
+      </div>
+
+      <!-- Mobile sidebar toggle -->
+      <button @click="sidebarOpen = !sidebarOpen"
+        class="md:hidden fixed top-4 left-4 z-50 bg-yellow-400 text-black p-2 rounded-lg">
+        <i class="fas fa-bars"></i>
+      </button>
+
+      <!-- Main Content -->
+      <div class="flex-1 overflow-auto">
+        <!-- Dashboard View -->
+        <div v-if="currentView === 'dashboard'" class="p-8">
+          <h2 class="text-3xl font-bold mb-8">Dashboard Overview</h2>
+
+          <!-- Main Stats Grid -->
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-8">
+            <div class="bg-[#121212] p-5 rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)]">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-gray-400 text-xs">Total Items</p>
+                  <p class="text-2xl font-bold text-yellow-400">{{ stats.totalItems }}</p>
+                  <p class="text-xs text-gray-500 mt-1">In menu</p>
+                </div>
+                <i class="fas fa-utensils text-3xl text-yellow-600"></i>
+              </div>
+            </div>
+
+            <div class="bg-[#121212] p-5 rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)]">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-gray-400 text-xs">Categories</p>
+                  <p class="text-2xl font-bold text-green-400">{{ stats.categories }}</p>
+                  <p class="text-xs text-gray-500 mt-1">Active</p>
+                </div>
+                <i class="fas fa-layer-group text-3xl text-green-600"></i>
+              </div>
+            </div>
+
+            <div class="bg-[#121212] p-5 rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)]">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-gray-400 text-xs">Total Orders</p>
+                  <p class="text-2xl font-bold text-blue-400">{{ stats.totalOrders || 0 }}</p>
+                  <p class="text-xs text-gray-500 mt-1">All time</p>
+                </div>
+                <i class="fas fa-shopping-bag text-3xl text-blue-600"></i>
+              </div>
+            </div>
+
+            <div class="bg-[#121212] p-5 rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)]">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-gray-400 text-xs">Avg Price</p>
+                  <p class="text-2xl font-bold text-purple-400">Rs {{ stats.averagePrice }}</p>
+                  <p class="text-xs text-gray-500 mt-1">Per item</p>
+                </div>
+                <i class="fas fa-rupee-sign text-3xl text-purple-600"></i>
+              </div>
+            </div>
+
+            <div class="bg-[#121212] p-5 rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)]">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-gray-400 text-xs">On Discount</p>
+                  <p class="text-2xl font-bold text-red-400">{{ stats.discountedItems }}</p>
+                  <p class="text-xs text-gray-500 mt-1">Items</p>
+                </div>
+                <i class="fas fa-percentage text-3xl text-red-600"></i>
+              </div>
+            </div>
+          </div>
+
+          <!-- Two Column Layout -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+            <!-- Recent Orders -->
+            <div class="bg-[#121212] p-6 rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)]">
+              <div class="flex justify-between items-center mb-4">
+                <h3 class="text-xl font-bold">Recent Orders</h3>
+                <button @click="currentView = 'orders'" class="text-yellow-400 text-sm hover:text-yellow-300">
+                  View All <i class="fas fa-arrow-right ml-1"></i>
+                </button>
+              </div>
+              <div class="space-y-3">
+                <div v-for="order in recentOrders.slice(0, 5)" :key="order.id"
+                  class="flex items-center justify-between p-3 bg-[#1a1a1a] rounded-lg">
+                  <div class="flex-1">
+                    <p class="font-semibold text-sm">{{ order.customerName }}</p>
+                    <p class="text-xs text-gray-400">{{ order.id }}</p>
+                  </div>
+                  <div class="text-right">
+                    <p class="font-bold text-sm">Rs {{ order.total }}</p>
+                    <span :class="['text-xs px-2 py-1 rounded', getStatusBadgeClass(order.status)]">
+                      {{ order.status }}
+                    </span>
+                  </div>
+                </div>
+                <div v-if="recentOrders.length === 0" class="text-center py-8 text-gray-400">
+                  <i class="fas fa-inbox text-3xl mb-2"></i>
+                  <p class="text-sm">No orders yet</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Category Distribution -->
+            <div class="bg-[#121212] p-6 rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)]">
+              <h3 class="text-xl font-bold mb-4">Items by Category</h3>
+              <div class="space-y-3">
+                <div v-for="(items, category) in categoryDistribution" :key="category"
+                  class="flex items-center justify-between">
+                  <div class="flex items-center gap-3 flex-1">
+                    <div class="w-2 h-2 rounded-full bg-yellow-400"></div>
+                    <span class="text-sm">{{ category }}</span>
+                  </div>
+                  <div class="flex items-center gap-3">
+                    <div class="bg-[#1a1a1a] h-2 rounded-full" style="width: 100px;">
+                      <div class="bg-yellow-400 h-2 rounded-full"
+                        :style="`width: ${(items.length / menuItems.length) * 100}%`"></div>
+                    </div>
+                    <span class="text-sm font-semibold w-8 text-right">{{ items.length }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Three Column Grid -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <!-- Top Selling Items -->
+            <div class="bg-[#121212] p-6 rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)]">
+              <h3 class="text-xl font-bold mb-4">Popular Items</h3>
+              <div class="space-y-3">
+                <div v-for="item in popularItems.slice(0, 5)" :key="item.id" class="flex items-center gap-3">
+                  <img :src="item.image" :alt="item.name" class="w-10 h-10 rounded object-cover"
+                    @error="handleImageError">
+                  <div class="flex-1">
+                    <p class="text-sm font-semibold">{{ item.name }}</p>
+                    <p class="text-xs text-gray-400">Rs {{ item.price }}</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Order Status Summary -->
+            <div class="bg-[#121212] p-6 rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)]">
+              <h3 class="text-xl font-bold mb-4">Order Status</h3>
+              <div class="space-y-3">
+                <div v-for="(count, status) in orderStatusCounts" :key="status"
+                  class="flex items-center justify-between">
+                  <span class="text-sm">{{ status }}</span>
+                  <div class="flex items-center gap-2">
+                    <span :class="['text-lg font-bold', getStatusTextColor(status)]">{{ count }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- System Info -->
+            <div class="bg-[#121212] p-6 rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)]">
+              <h3 class="text-xl font-bold mb-4">System Info</h3>
+              <div class="space-y-3">
+                <div class="flex justify-between">
+                  <span class="text-sm text-gray-400">Last Update</span>
+                  <span class="text-sm">{{ formatTime(new Date()) }}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-sm text-gray-400">Active User</span>
+                  <span class="text-sm">{{ currentUser?.username }}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span class="text-sm text-gray-400">Total Revenue</span>
+                  <span class="text-sm font-bold text-green-400">Rs {{ totalRevenue }}</span>
+                </div>
+                <button @click="refreshData"
+                  class="w-full mt-3 bg-[#1a1a1a] px-4 py-2 rounded-lg text-sm hover:bg-[#2a2a2a] transition-colors">
+                  <i class="fas fa-sync-alt mr-2"></i>Refresh Dashboard
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Items Management View -->
+        <div v-if="currentView === 'items'" class="p-8">
+          <div class="flex justify-between items-center mb-8">
+            <h2 class="text-3xl font-bold">Manage Menu Items</h2>
+            <button @click="openAddModal()"
+              class="bg-yellow-400 text-black px-6 py-3 rounded-lg font-bold hover:bg-yellow-300 transition-colors">
+              <i class="fas fa-plus mr-2"></i>Add New Item
+            </button>
+          </div>
+
+          <!-- Filter Bar -->
+          <div class="bg-[#121212] rounded-xl p-4 mb-6 flex flex-wrap gap-4 items-center">
+            <div class="flex items-center gap-2">
+              <label class="text-sm text-gray-400">Category:</label>
+              <select v-model="categoryFilter"
+                class="px-3 py-1 rounded bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+                <option value="">All Categories</option>
+                <option v-for="cat in categories" :key="cat" :value="cat">{{ cat }}</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <label class="text-sm text-gray-400">Search:</label>
+              <input v-model="searchQuery" type="text" placeholder="Search items..."
+                class="px-3 py-1 rounded bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+            </div>
+
+            <div class="flex items-center gap-2 ml-auto">
+              <span class="text-sm text-gray-400">
+                Showing {{ filteredItems.length }} of {{ menuItems.length }} items
+              </span>
+            </div>
+          </div>
+
+          <!-- Data Table -->
+          <div class="bg-[#121212] rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)] overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full">
+                <thead class="bg-[#1a1a1a]">
+                  <tr>
+                    <th class="px-6 py-4 text-left text-yellow-400">Image</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Name</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Category</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Price</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Discount</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(item, index) in filteredItems" :key="item.id"
+                    class="border-t border-gray-800 hover:bg-[#1a1a1a]">
+                    <td class="px-6 py-4">
+                      <img :src="item.image" :alt="item.name" class="w-16 h-16 rounded-lg object-cover"
+                        @error="handleImageError">
+                    </td>
+                    <td class="px-6 py-4 font-semibold">{{ item.name }}</td>
+                    <td class="px-6 py-4">
+                      <span class="bg-[#1a1a1a] px-3 py-1 rounded-lg text-sm">{{ item.category }}</span>
+                    </td>
+                    <td class="px-6 py-4">
+                      Rs {{ item.price }}
+                      <span v-if="item.originalPrice" class="text-gray-500 line-through ml-2">
+                        Rs {{ item.originalPrice }}
+                      </span>
+                    </td>
+                    <td class="px-6 py-4">
+                      <span v-if="item.discount" class="bg-yellow-400 text-black px-2 py-1 rounded text-sm font-bold">
+                        {{ item.discount }}%
+                      </span>
+                      <span v-else class="text-gray-500">-</span>
+                    </td>
+                    <td class="px-6 py-4">
+                      <button @click="editItem(item)"
+                        class="bg-blue-600 text-white px-3 py-1 rounded mr-2 hover:bg-blue-700 transition-colors">
+                        <i class="fas fa-edit"></i>
+                      </button>
+                      <button @click="deleteItem(item)"
+                        class="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700 transition-colors">
+                        <i class="fas fa-trash"></i>
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Orders View -->
+        <div v-if="currentView === 'orders'" class="p-8">
+          <h2 class="text-3xl font-bold mb-8">Manage Orders</h2>
+
+          <!-- Status Statistics -->
+          <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
+            <div v-for="(count, status) in orderStatusCounts" :key="status" @click="statusFilter = status" :class="['bg-[#121212] p-4 rounded-xl cursor-pointer transition-all hover:scale-105', 
+                       statusFilter === status ? 'ring-2 ring-yellow-400' : '']">
+              <div class="text-center">
+                <div :class="['text-2xl font-bold mb-1', getStatusTextColor(status)]">
+                  {{ count }}
+                </div>
+                <div class="text-xs text-gray-400">{{ status }}</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Filter Bar -->
+          <div class="bg-[#121212] rounded-xl p-4 mb-6">
+            <div class="flex flex-wrap gap-4 items-center">
+              <div class="flex items-center gap-2">
+                <label class="text-sm text-gray-400">Status:</label>
+                <select v-model="statusFilter"
+                  class="px-3 py-1 rounded bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+                  <option value="">All Orders</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Confirmed">Confirmed</option>
+                  <option value="Preparing">Preparing</option>
+                  <option value="Ready">Ready</option>
+                  <option value="Out for Delivery">Out for Delivery</option>
+                  <option value="Delivered">Delivered</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>
+              </div>
+
+              <div class="flex items-center gap-2">
+                <label class="text-sm text-gray-400">Date:</label>
+                <select v-model="dateFilter"
+                  class="px-3 py-1 rounded bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+                  <option value="">All Time</option>
+                  <option value="today">Today</option>
+                  <option value="yesterday">Yesterday</option>
+                  <option value="week">This Week</option>
+                  <option value="month">This Month</option>
+                </select>
+              </div>
+
+              <div class="flex items-center gap-2 flex-1 min-w-[250px]">
+                <label class="text-sm text-gray-400">Search:</label>
+                <input v-model="orderSearchQuery" type="text" placeholder="Order ID, Customer name, Phone..."
+                  class="flex-1 px-3 py-1 rounded bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+              </div>
+
+              <button @click="clearOrderFilters"
+                class="px-3 py-1 bg-gray-700 text-white rounded hover:bg-gray-600 transition-colors">
+                <i class="fas fa-times mr-1"></i>Clear
+              </button>
+
+              <div class="ml-auto flex items-center gap-4">
+                <button @click="refreshOrders"
+                  class="bg-yellow-400 text-black px-4 py-2 rounded-lg font-semibold hover:bg-yellow-300 transition-colors flex items-center gap-2">
+                  <i class="fas fa-sync-alt"></i>
+                  Refresh
+                </button>
+                <div class="flex items-center gap-2">
+                  <span class="text-xs text-gray-400">Auto-refresh:</span>
+                  <label class="relative inline-flex items-center cursor-pointer">
+                    <input type="checkbox" v-model="autoRefreshOrders" class="sr-only peer">
+                    <div
+                      class="w-11 h-6 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-yellow-400">
+                    </div>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Orders Table -->
+          <div class="bg-[#121212] rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)] overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full">
+                <thead class="bg-[#1a1a1a]">
+                  <tr>
+                    <th class="px-6 py-4 text-left text-yellow-400">Order ID</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Date/Time</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Customer</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Type</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Total</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Status</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-if="filteredOrders.length === 0">
+                    <td colspan="7" class="text-center py-8 text-gray-400">
+                      <i class="fas fa-inbox text-4xl mb-2"></i>
+                      <p>No orders found</p>
+                    </td>
+                  </tr>
+                  <tr v-for="order in filteredOrders" :key="order.id"
+                    class="border-t border-gray-800 hover:bg-[#1a1a1a]">
+                    <td class="px-6 py-4 font-mono text-sm">{{ order.id }}</td>
+                    <td class="px-6 py-4">
+                      <div>{{ formatDate(order.timestamp) }}</div>
+                      <div class="text-xs text-gray-400">{{ formatTime(order.timestamp) }}</div>
+                    </td>
+                    <td class="px-6 py-4">
+                      <div class="font-semibold">{{ order.customerName }}</div>
+                      <div class="text-sm text-gray-400">{{ order.phone }}</div>
+                    </td>
+                    <td class="px-6 py-4">
+                      <span
+                        :class="['px-2 py-1 rounded text-xs font-semibold', 
+                                     order.type === 'delivery' ? 'bg-blue-900 text-blue-300' : 'bg-green-900 text-green-300']">
+                        {{ order.type.toUpperCase() }}
+                      </span>
+                    </td>
+                    <td class="px-6 py-4 font-semibold">Rs {{ order.total }}</td>
+                    <td class="px-6 py-4">
+                      <select v-model="order.status" @change="updateStatus(order)" :class="['px-3 py-1 rounded text-sm font-semibold bg-[#1a1a1a] border', 
+                                 getStatusColor(order.status)]">
+                        <option value="Pending">Pending</option>
+                        <option value="Confirmed">Confirmed</option>
+                        <option value="Preparing">Preparing</option>
+                        <option value="Ready">Ready</option>
+                        <option value="Out for Delivery">Out for Delivery</option>
+                        <option value="Delivered">Delivered</option>
+                        <option value="Cancelled">Cancelled</option>
+                      </select>
+                    </td>
+                    <td class="px-6 py-4">
+                      <div class="flex gap-2">
+                        <button @click="viewOrderDetails(order)"
+                          class="bg-blue-600 text-white px-2 py-1 rounded hover:bg-blue-700 transition-colors text-sm"
+                          title="View Details">
+                          <i class="fas fa-eye"></i>
+                        </button>
+                        <button @click="printOrderInvoice(order)"
+                          class="bg-green-600 text-white px-2 py-1 rounded hover:bg-green-700 transition-colors text-sm"
+                          title="Print Invoice">
+                          <i class="fas fa-print"></i>
+                        </button>
+                        <button @click="shareOrderViaWhatsApp(order)"
+                          class="bg-emerald-600 text-white px-2 py-1 rounded hover:bg-emerald-700 transition-colors text-sm"
+                          title="Share via WhatsApp">
+                          <i class="fab fa-whatsapp"></i>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Users Management View -->
+        <div v-if="currentView === 'users'" class="p-8">
+          <div class="flex justify-between items-center mb-8">
+            <h2 class="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-orange-400">
+              <i class="fas fa-users-cog mr-3 text-yellow-400"></i>Manage Users
+            </h2>
+            <button @click="showUserModal = true; editingUser = null"
+              class="bg-gradient-to-r from-yellow-400 to-orange-500 text-black px-6 py-3 rounded-lg font-bold hover:from-yellow-500 hover:to-orange-600 transition-all transform hover:scale-105 shadow-lg">
+              <i class="fas fa-user-plus mr-2"></i>Add New User
+            </button>
+          </div>
+
+          <!-- Filters Section -->
+          <div class="bg-[#121212] rounded-xl p-4 mb-6 shadow-[0_5px_10px_-3px_rgba(0,0,0,0.7)]">
+            <div class="flex flex-wrap gap-4 items-center">
+              <div class="flex-1 min-w-[250px]">
+                <div class="relative">
+                  <i class="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+                  <input v-model="userFilters.search" type="text" placeholder="Search by username, name, or contact..."
+                    class="w-full pl-10 pr-4 py-2 bg-[#1a1a1a] text-white border border-gray-700 rounded-lg focus:border-yellow-400 focus:outline-none">
+                </div>
+              </div>
+
+              <div class="min-w-[150px]">
+                <select v-model="userFilters.role"
+                  class="w-full px-4 py-2 bg-[#1a1a1a] text-white border border-gray-700 rounded-lg focus:border-yellow-400 focus:outline-none">
+                  <option value="all">All Roles</option>
+                  <option value="admin">Admin</option>
+                  <option value="kitchen">Kitchen</option>
+                  <option value="rider">Rider</option>
+                </select>
+              </div>
+
+              <button @click="clearUserFilters"
+                class="px-4 py-2 bg-gray-700 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                <i class="fas fa-times mr-2"></i>Clear
+              </button>
+            </div>
+          </div>
+
+          <!-- Users Table -->
+          <div
+            class="bg-gradient-to-br from-[#121212] to-[#1a1a1a] rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)] overflow-hidden border border-gray-800">
+            <div class="overflow-x-auto">
+              <table class="w-full">
+                <thead class="bg-[#1a1a1a]">
+                  <tr>
+                    <th class="px-6 py-4 text-left text-yellow-400">Username</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Name</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Role</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Contact</th>
+                    <th class="px-6 py-4 text-left text-yellow-400">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-if="filteredUsers.length === 0">
+                    <td colspan="5" class="text-center py-8 text-gray-400">
+                      <i class="fas fa-users text-4xl mb-2"></i>
+                      <p>No users found</p>
+                    </td>
+                  </tr>
+                  <tr v-for="user in filteredUsers" :key="user.username"
+                    class="border-t border-gray-800 hover:bg-[#1a1a1a]">
+                    <td class="px-6 py-4 font-mono text-sm">{{ user.username }}</td>
+                    <td class="px-6 py-4">{{ user.name }}</td>
+                    <td class="px-6 py-4">
+                      <span :class="['px-3 py-1 rounded-full text-xs font-bold', getRoleBadgeClass(user.role)]">
+                        {{ user.role.toUpperCase() }}
+                      </span>
+                    </td>
+                    <td class="px-6 py-4">{{ user.contact }}</td>
+                    <td class="px-6 py-4">
+                      <div class="flex gap-2">
+                        <button @click="editUser(user)"
+                          class="bg-blue-600 text-white px-3 py-1 rounded hover:bg-blue-700 transition-colors">
+                          <i class="fas fa-edit"></i>
+                        </button>
+                        <button @click="deleteUserConfirm(user)" :disabled="user.username === 'admin'"
+                          class="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                          <i class="fas fa-trash"></i>
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Branches Management View -->
+      <div v-if="currentView === 'branches'" class="p-8">
+        <div class="flex justify-between items-center mb-8">
+          <h2 class="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-orange-400">
+            <i class="fas fa-store mr-3 text-yellow-400"></i>Manage Branches
+          </h2>
+          <button @click="openAddBranchModal()"
+            class="bg-yellow-400 text-black px-6 py-3 rounded-lg font-bold hover:bg-yellow-300 transition-colors flex items-center gap-2">
+            <i class="fas fa-plus"></i>Add New Branch
+          </button>
+        </div>
+
+        <!-- Branches Table -->
+        <div class="bg-[#121212] rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)] overflow-hidden">
+          <div class="overflow-x-auto">
+            <table class="w-full">
+              <thead class="bg-[#1a1a1a]">
+                <tr>
+                  <th class="px-6 py-4 text-left text-yellow-400">Name</th>
+                  <th class="px-6 py-4 text-left text-yellow-400">City</th>
+                  <th class="px-6 py-4 text-left text-yellow-400">Area</th>
+                  <th class="px-6 py-4 text-left text-yellow-400">Address</th>
+                  <th class="px-6 py-4 text-left text-yellow-400">Phone</th>
+                  <th class="px-6 py-4 text-left text-yellow-400">Timing</th>
+                  <th class="px-6 py-4 text-left text-yellow-400">Status</th>
+                  <th class="px-6 py-4 text-left text-yellow-400">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="branches.length === 0">
+                  <td colspan="8" class="text-center py-8 text-gray-400">
+                    <i class="fas fa-store text-4xl mb-2"></i>
+                    <p>No branches found</p>
+                  </td>
+                </tr>
+                <tr v-for="(branch, index) in branches" :key="branch.id"
+                  class="border-t border-gray-800 hover:bg-[#1a1a1a]">
+                  <td class="px-6 py-4 font-semibold">{{ branch.name }}</td>
+                  <td class="px-6 py-4">{{ branch.city }}</td>
+                  <td class="px-6 py-4">{{ branch.area }}</td>
+                  <td class="px-6 py-4 text-sm">{{ branch.address }}</td>
+                  <td class="px-6 py-4">{{ branch.phone }}</td>
+                  <td class="px-6 py-4 text-sm">{{ branch.timing }}</td>
+                  <td class="px-6 py-4">
+                    <span :class="['px-2 py-1 rounded text-xs font-semibold',
+                                   branch.active ? 'bg-green-900 text-green-300' : 'bg-red-900 text-red-300']">
+                      {{ branch.active ? 'Active' : 'Inactive' }}
+                    </span>
+                  </td>
+                  <td class="px-6 py-4">
+                    <button @click="editBranch(branch)"
+                      class="bg-blue-600 text-white px-3 py-1 rounded mr-2 hover:bg-blue-700 transition-colors">
+                      <i class="fas fa-edit"></i>
+                    </button>
+                    <button @click="deleteBranchConfirm(branch)"
+                      class="bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700 transition-colors">
+                      <i class="fas fa-trash"></i>
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Banners Management View -->
+      <div v-if="currentView === 'banners'" class="p-8">
+        <div class="flex justify-between items-center mb-8">
+          <h2 class="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-orange-400">
+            <i class="fas fa-images mr-3 text-yellow-400"></i>Manage Banners
+          </h2>
+          <button @click="openAddBannerModal()"
+            class="bg-yellow-400 text-black px-6 py-3 rounded-lg font-bold hover:bg-yellow-300 transition-colors flex items-center gap-2">
+            <i class="fas fa-plus"></i>Add New Banner
+          </button>
+        </div>
+
+        <!-- Banners Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          <div v-if="banners.length === 0" class="col-span-full text-center py-16 text-gray-400">
+            <i class="fas fa-images text-6xl mb-4"></i>
+            <p class="text-xl">No banners found</p>
+          </div>
+
+          <div v-for="(banner, index) in banners" :key="banner.id"
+            class="bg-[#121212] rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)] overflow-hidden hover:shadow-[0_20px_25px_-5px_rgba(0,0,0,0.9)] transition-all">
+            <div class="aspect-video relative">
+              <img :src="banner.image" :alt="banner.title" class="w-full h-full object-cover" @error="handleImageError">
+              <div class="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent"></div>
+              <div class="absolute bottom-4 left-4 right-4">
+                <h3 class="text-xl font-bold text-white mb-1">{{ banner.title }}</h3>
+                <p class="text-sm text-gray-300">{{ banner.subtitle }}</p>
+              </div>
+              <span :class="['absolute top-4 right-4 px-2 py-1 rounded text-xs font-semibold',
+                             banner.active ? 'bg-green-500 text-white' : 'bg-red-500 text-white']">
+                {{ banner.active ? 'Active' : 'Inactive' }}
+              </span>
+            </div>
+            <div class="p-4">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-sm text-gray-400">Link:</span>
+                <span class="text-sm truncate ml-2">{{ banner.link || 'No link' }}</span>
+              </div>
+              <div class="flex gap-2">
+                <button @click="editBanner(banner)"
+                  class="flex-1 bg-blue-600 text-white py-2 rounded hover:bg-blue-700 transition-colors">
+                  <i class="fas fa-edit mr-2"></i>Edit
+                </button>
+                <button @click="deleteBannerConfirm(banner)"
+                  class="flex-1 bg-red-600 text-white py-2 rounded hover:bg-red-700 transition-colors">
+                  <i class="fas fa-trash mr-2"></i>Delete
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Order Details Modal -->
+    <div v-if="selectedOrder" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+      <div class="bg-[#121212] rounded-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto p-6">
+        <div class="flex justify-between items-center mb-6">
+          <h3 class="text-2xl font-bold text-yellow-400">Order Details</h3>
+          <button @click="selectedOrder = null" class="text-gray-400 hover:text-white">
+            <i class="fas fa-times text-xl"></i>
+          </button>
+        </div>
+
+        <!-- Order Info -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+          <div class="bg-[#1a1a1a] rounded-lg p-4">
+            <h4 class="font-semibold mb-3 text-yellow-400">Order Information</h4>
+            <p class="text-sm mb-2"><span class="text-gray-400">Order ID:</span> {{ selectedOrder.id }}</p>
+            <p class="text-sm mb-2"><span class="text-gray-400">Date:</span> {{ formatDate(selectedOrder.timestamp) }}
+            </p>
+            <p class="text-sm mb-2"><span class="text-gray-400">Time:</span> {{ formatTime(selectedOrder.timestamp) }}
+            </p>
+            <p class="text-sm mb-2"><span class="text-gray-400">Type:</span>
+              <span
+                :class="['px-2 py-1 rounded text-xs font-semibold ml-2', 
+                             selectedOrder.type === 'delivery' ? 'bg-blue-900 text-blue-300' : 'bg-green-900 text-green-300']">
+                {{ selectedOrder.type.toUpperCase() }}
+              </span>
+            </p>
+            <p class="text-sm"><span class="text-gray-400">Status:</span>
+              <span :class="['px-2 py-1 rounded text-xs font-semibold ml-2', getStatusColor(selectedOrder.status)]">
+                {{ selectedOrder.status }}
+              </span>
+            </p>
+          </div>
+
+          <div class="bg-[#1a1a1a] rounded-lg p-4">
+            <h4 class="font-semibold mb-3 text-yellow-400">Customer Information</h4>
+            <p class="text-sm mb-2"><span class="text-gray-400">Name:</span> {{ selectedOrder.customerName }}</p>
+            <p class="text-sm mb-2"><span class="text-gray-400">Phone:</span> {{ selectedOrder.phone }}</p>
+            <p class="text-sm mb-2"><span class="text-gray-400">Email:</span> {{ selectedOrder.email }}</p>
+            <div v-if="selectedOrder.type === 'delivery'">
+              <p class="text-sm mb-2"><span class="text-gray-400">Address:</span> {{ selectedOrder.address }}</p>
+              <p class="text-sm"><span class="text-gray-400">Area:</span> {{ selectedOrder.area }}, {{
+                selectedOrder.city }}</p>
+            </div>
+            <div v-else>
+              <p class="text-sm"><span class="text-gray-400">Branch:</span> {{ selectedOrder.branch }}</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Order Items -->
+        <div class="bg-[#1a1a1a] rounded-lg p-4 mb-6">
+          <h4 class="font-semibold mb-3 text-yellow-400">Order Items</h4>
+          <div class="space-y-2">
+            <div v-for="item in selectedOrder.items" :key="item.id"
+              class="flex justify-between items-center py-2 border-b border-gray-700">
+              <div class="flex items-center gap-3">
+                <img :src="item.image" :alt="item.name" class="w-12 h-12 rounded object-cover"
+                  @error="handleImageError">
+                <div>
+                  <p class="font-semibold">{{ item.name }}</p>
+                  <p class="text-sm text-gray-400">Qty: {{ item.quantity }}</p>
+                </div>
+              </div>
+              <p class="font-semibold">Rs {{ item.price * item.quantity }}</p>
+            </div>
+          </div>
+
+          <!-- Order Total -->
+          <div class="mt-4 pt-4 border-t border-gray-700">
+            <div class="flex justify-between mb-2">
+              <span>Subtotal</span>
+              <span>Rs {{ selectedOrder.subtotal }}</span>
+            </div>
+            <div v-if="selectedOrder.deliveryCharge > 0" class="flex justify-between mb-2">
+              <span>Delivery Charge</span>
+              <span>Rs {{ selectedOrder.deliveryCharge }}</span>
+            </div>
+            <div class="flex justify-between font-bold text-yellow-400">
+              <span>Total</span>
+              <span>Rs {{ selectedOrder.total }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Notes -->
+        <div v-if="selectedOrder.notes" class="bg-[#1a1a1a] rounded-lg p-4">
+          <h4 class="font-semibold mb-2 text-yellow-400">Notes</h4>
+          <p class="text-sm">{{ selectedOrder.notes }}</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add/Edit Modal -->
+    <div v-if="showAddModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+      <div class="bg-[#121212] rounded-xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+        <h3 class="text-2xl font-bold mb-4 text-yellow-400">
+          {{ editingItem ? 'Edit Item' : 'Add New Item' }}
+        </h3>
+
+        <form @submit.prevent="saveItem">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Name *</label>
+              <input v-model="itemForm.name" type="text" required
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Category *</label>
+              <select v-model="itemForm.category" required
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+                <option v-for="cat in categories" :key="cat" :value="cat">{{ cat }}</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Price *</label>
+              <input v-model.number="itemForm.price" type="number" required
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Original Price</label>
+              <input v-model.number="itemForm.originalPrice" type="number"
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Discount %</label>
+              <input v-model.number="itemForm.discount" type="number" min="0" max="100"
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Servings</label>
+              <input v-model.number="itemForm.servings" type="number" min="1"
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Badge</label>
+              <select v-model="itemForm.badge"
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+                <option value="">None</option>
+                <option value="New">New</option>
+                <option value="Popular">Popular</option>
+                <option value="Hot">Hot</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Image</label>
+              <div class="space-y-2">
+                <input type="file" accept="image/*" @change="handleImageUpload"
+                  class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none file:mr-4 file:py-1 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-yellow-400 file:text-black hover:file:bg-yellow-500">
+                <input v-model="itemForm.image" type="url" placeholder="Or enter image URL"
+                  class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+                <div v-if="imagePreview" class="mt-2">
+                  <img :src="imagePreview" alt="Preview" class="h-32 object-cover rounded-lg">
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex justify-end gap-4 mt-6">
+            <button type="button" @click="closeModal"
+              class="px-6 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors">
+              Cancel
+            </button>
+            <button type="submit" :disabled="saving"
+              class="px-6 py-2 rounded-lg bg-yellow-400 text-black font-bold hover:bg-yellow-300 transition-colors disabled:opacity-50">
+              <span v-if="!saving">{{ editingItem ? 'Update' : 'Add' }} Item</span>
+              <span v-else><i class="fas fa-spinner fa-spin mr-2"></i>Saving...</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- User Add/Edit Modal -->
+    <div v-if="showUserModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+      <div class="bg-[#121212] rounded-xl p-6 w-full max-w-md">
+        <h3 class="text-2xl font-bold mb-4 text-yellow-400">
+          {{ editingUser ? 'Edit User' : 'Add New User' }}
+        </h3>
+
+        <form @submit.prevent="saveUser">
+          <div class="mb-4">
+            <label class="block text-gray-400 text-sm font-bold mb-2">Username *</label>
+            <input v-model="userForm.username" type="text" required :disabled="editingUser"
+              class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none disabled:opacity-50">
+          </div>
+
+          <div class="mb-4">
+            <label class="block text-gray-400 text-sm font-bold mb-2">Password *</label>
+            <input v-model="userForm.password" type="password" :required="!editingUser"
+              :placeholder="editingUser ? 'Leave blank to keep current' : ''"
+              class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+          </div>
+
+          <div class="mb-4">
+            <label class="block text-gray-400 text-sm font-bold mb-2">Full Name *</label>
+            <input v-model="userForm.name" type="text" required
+              class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+          </div>
+
+          <div class="mb-4">
+            <label class="block text-gray-400 text-sm font-bold mb-2">Role *</label>
+            <select v-model="userForm.role" required
+              class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+              <option value="admin">Admin</option>
+              <option value="kitchen">Kitchen Staff</option>
+              <option value="rider">Delivery Rider</option>
+            </select>
+          </div>
+
+          <div class="mb-6">
+            <label class="block text-gray-400 text-sm font-bold mb-2">Contact Number</label>
+            <input v-model="userForm.contact" type="tel" placeholder="+92 XXX XXXXXXX"
+              class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+          </div>
+
+          <div class="flex justify-end gap-4">
+            <button type="button" @click="closeUserModal"
+              class="px-6 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors">
+              Cancel
+            </button>
+            <button type="submit" :disabled="savingUser"
+              class="px-6 py-2 rounded-lg bg-yellow-400 text-black font-bold hover:bg-yellow-300 transition-colors disabled:opacity-50">
+              <span v-if="!savingUser">{{ editingUser ? 'Update' : 'Add' }} User</span>
+              <span v-else><i class="fas fa-spinner fa-spin mr-2"></i>Saving...</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Branch Add/Edit Modal -->
+    <div v-if="showBranchModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+      <div class="bg-[#121212] rounded-xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+        <h3 class="text-2xl font-bold mb-4 text-yellow-400">
+          {{ editingBranch ? 'Edit Branch' : 'Add New Branch' }}
+        </h3>
+
+        <form @submit.prevent="saveBranch">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Branch Name *</label>
+              <input v-model="branchForm.name" type="text" required
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">City *</label>
+              <input v-model="branchForm.city" type="text" required
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Area *</label>
+              <input v-model="branchForm.area" type="text" required
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Phone *</label>
+              <input v-model="branchForm.phone" type="tel" required
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+            </div>
+
+            <div class="md:col-span-2">
+              <label class="block text-gray-400 text-sm font-bold mb-2">Address *</label>
+              <textarea v-model="branchForm.address" required rows="2"
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none"></textarea>
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Timing</label>
+              <input v-model="branchForm.timing" type="text" placeholder="e.g., 10:00 AM - 11:00 PM"
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Status</label>
+              <select v-model="branchForm.active"
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+                <option :value="true">Active</option>
+                <option :value="false">Inactive</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex justify-end gap-4 mt-6">
+            <button type="button" @click="closeBranchModal"
+              class="px-6 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors">
+              Cancel
+            </button>
+            <button type="submit" :disabled="savingBranch"
+              class="px-6 py-2 rounded-lg bg-yellow-400 text-black font-bold hover:bg-yellow-300 transition-colors disabled:opacity-50">
+              <span v-if="!savingBranch">{{ editingBranch ? 'Update' : 'Add' }} Branch</span>
+              <span v-else><i class="fas fa-spinner fa-spin mr-2"></i>Saving...</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Banner Add/Edit Modal -->
+    <div v-if="showBannerModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+      <div class="bg-[#121212] rounded-xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
+        <h3 class="text-2xl font-bold mb-4 text-yellow-400">
+          {{ editingBanner ? 'Edit Banner' : 'Add New Banner' }}
+        </h3>
+
+        <form @submit.prevent="saveBanner">
+          <div class="space-y-4">
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Title *</label>
+              <input v-model="bannerForm.title" type="text" required
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Subtitle</label>
+              <input v-model="bannerForm.subtitle" type="text"
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Banner Image</label>
+              <div class="space-y-2">
+                <input type="file" accept="image/*" @change="handleBannerImageUpload"
+                  class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none file:mr-4 file:py-1 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-yellow-400 file:text-black hover:file:bg-yellow-500">
+                <input v-model="bannerForm.image" type="url" placeholder="Or enter image URL"
+                  class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+                <div v-if="bannerImagePreview" class="mt-2">
+                  <img :src="bannerImagePreview" alt="Preview" class="h-32 w-full object-cover rounded-lg">
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Link (Optional)</label>
+              <input v-model="bannerForm.link" type="url" placeholder="https://example.com"
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+            </div>
+
+            <div>
+              <label class="block text-gray-400 text-sm font-bold mb-2">Status</label>
+              <select v-model="bannerForm.active"
+                class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+                <option :value="true">Active</option>
+                <option :value="false">Inactive</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="flex justify-end gap-4 mt-6">
+            <button type="button" @click="closeBannerModal"
+              class="px-6 py-2 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors">
+              Cancel
+            </button>
+            <button type="submit" :disabled="savingBanner"
+              class="px-6 py-2 rounded-lg bg-yellow-400 text-black font-bold hover:bg-yellow-300 transition-colors disabled:opacity-50">
+              <span v-if="!savingBanner">{{ editingBanner ? 'Update' : 'Add' }} Banner</span>
+              <span v-else><i class="fas fa-spinner fa-spin mr-2"></i>Saving...</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Admin Invoice Print (Hidden) -->
+    <div id="admin-receipt-content" class="receipt-paper" style="display: none;">
+      <!-- Store Header -->
+      <div style="text-align: center; margin-bottom: 16px;">
+        <h1 style="font-size: 20px; font-weight: bold; margin: 0;">FOOD MENU STORE</h1>
+        <p style="font-size: 12px; margin: 4px 0;">Tel: +92-21-1234567</p>
+        <p style="font-size: 12px; margin: 4px 0;">www.foodmenu.com</p>
+      </div>
+
+      <div class="receipt-double-line"></div>
+
+      <!-- Order Info -->
+      <div style="font-size: 12px; margin-bottom: 12px;">
+        <div style="display: flex; justify-content: space-between;">
+          <span>Order #:</span>
+          <span style="font-weight: bold;">{{ printOrder?.id }}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between;">
+          <span>Date:</span>
+          <span>{{ formatReceiptDate(printOrder?.timestamp) }}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between;">
+          <span>Time:</span>
+          <span>{{ formatReceiptTime(printOrder?.timestamp) }}</span>
+        </div>
+        <div style="display: flex; justify-content: space-between;">
+          <span>Type:</span>
+          <span style="text-transform: uppercase; font-weight: bold;">{{ printOrder?.type }}</span>
+        </div>
+      </div>
+
+      <div class="receipt-line"></div>
+
+      <!-- Customer Info -->
+      <div style="font-size: 12px; margin-bottom: 12px;">
+        <div style="font-weight: bold; margin-bottom: 4px;">CUSTOMER:</div>
+        <div>{{ printOrder?.customerName }}</div>
+        <div>{{ printOrder?.phone }}</div>
+        <div v-if="printOrder?.type === 'delivery'">
+          <div style="margin-top: 4px;">DELIVERY TO:</div>
+          <div>{{ printOrder?.address }}</div>
+          <div>{{ printOrder?.area }}, {{ printOrder?.city }}</div>
+        </div>
+        <div v-else>
+          <div style="margin-top: 4px;">PICKUP FROM:</div>
+          <div>{{ printOrder?.branch }}</div>
+        </div>
+      </div>
+
+      <div class="receipt-double-line"></div>
+
+      <!-- Items Header -->
+      <div style="font-size: 12px; font-weight: bold; margin-bottom: 8px;">
+        <div style="display: flex;">
+          <span style="flex: 2;">ITEM</span>
+          <span style="flex: 1; text-align: center;">QTY</span>
+          <span style="flex: 1; text-align: center;">PRICE</span>
+          <span style="flex: 1; text-align: right;">TOTAL</span>
+        </div>
+      </div>
+
+      <div class="receipt-line"></div>
+
+      <!-- Items List -->
+      <div style="font-size: 11px;">
+        <div v-for="item in printOrder?.items" :key="item.id" style="margin-bottom: 8px;">
+          <div style="display: flex;">
+            <span style="flex: 2; word-break: break-word;">{{ item.name }}</span>
+            <span style="flex: 1; text-align: center;">{{ item.quantity }}</span>
+            <span style="flex: 1; text-align: center;">{{ item.price }}</span>
+            <span style="flex: 1; text-align: right;">{{ item.price * item.quantity }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="receipt-double-line"></div>
+
+      <!-- Totals -->
+      <div style="font-size: 12px;">
+        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+          <span>Subtotal:</span>
+          <span>Rs {{ printOrder?.subtotal }}</span>
+        </div>
+        <div v-if="printOrder?.deliveryCharge > 0"
+          style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+          <span>Delivery:</span>
+          <span>Rs {{ printOrder?.deliveryCharge }}</span>
+        </div>
+        <div
+          style="display: flex; justify-content: space-between; font-size: 16px; font-weight: bold; margin-top: 8px;">
+          <span>TOTAL:</span>
+          <span>Rs {{ printOrder?.total }}</span>
+        </div>
+      </div>
+
+      <div class="receipt-double-line"></div>
+
+      <!-- Footer -->
+      <div style="text-align: center; margin-top: 16px; font-size: 11px;">
+        <p style="margin: 4px 0;">Thank you for your order!</p>
+        <p style="margin: 4px 0;">Please keep this receipt for reference</p>
+        <p v-if="printOrder?.type === 'delivery'" style="margin: 8px 0; font-weight: bold;">
+          Estimated Delivery: 30-45 mins
+        </p>
+        <p v-else style="margin: 8px 0; font-weight: bold;">
+          Pickup Time: 20-30 mins
+        </p>
+      </div>
+
+      <div style="text-align: center; margin-top: 16px; font-size: 10px;">
+        <p>Order ID: {{ printOrder?.id }}</p>
+        <p style="margin-top: 8px;">Powered by Food Menu System</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const { createApp } = Vue;
+
+    createApp({
+      data() {
+        return {
+          // Auth
+          isLoggedIn: false,
+          currentUser: null,
+          loginForm: {
+            username: '',
+            password: ''
+          },
+          loginError: '',
+          loggingIn: false,
+
+          // UI State
+          sidebarOpen: false,
+          currentView: 'dashboard',
+          searchQuery: '',
+          categoryFilter: '',
+          showAddModal: false,
+          editingItem: null,
+          editingItemId: null,
+          saving: false,
+          loadingSamples: false,
+
+          // Data
+          menuItems: [],
+          categories: [],
+          orders: [],
+          users: [],
+          branches: [],
+          banners: [],
+          selectedOrder: null,
+          printOrder: null,
+          statusFilter: '',
+          orderSearchQuery: '',
+          dateFilter: '',
+          autoRefreshOrders: false,
+          ordersRefreshInterval: null,
+
+          // User Filters
+          userFilters: {
+            search: '',
+            role: 'all'
+          },
+          stats: {
+            totalItems: 0,
+            categories: 0,
+            averagePrice: 0,
+            discountedItems: 0
+          },
+
+          // User Management
+          showUserModal: false,
+          editingUser: null,
+          savingUser: false,
+          userForm: {
+            username: '',
+            password: '',
+            name: '',
+            role: 'kitchen',
+            contact: ''
+          },
+
+          // Item Form
+          itemForm: {
+            name: '',
+            category: 'Popular!',
+            price: 0,
+            originalPrice: null,
+            discount: null,
+            servings: null,
+            badge: '',
+            image: '',
+            imageBase64: null,
+            imageName: null
+          },
+          imagePreview: null,
+
+          // Branch Management
+          showBranchModal: false,
+          editingBranch: null,
+          editingBranchId: null,
+          savingBranch: false,
+          branchForm: {
+            name: '',
+            city: '',
+            area: '',
+            address: '',
+            phone: '',
+            timing: '',
+            active: true
+          },
+
+          // Banner Management
+          showBannerModal: false,
+          editingBanner: null,
+          editingBannerId: null,
+          savingBanner: false,
+          bannerForm: {
+            title: '',
+            subtitle: '',
+            image: '',
+            imageBase64: null,
+            imageName: null,
+            link: '',
+            active: true
+          },
+          bannerImagePreview: null
+        }
+      },
+      computed: {
+        filteredUsers() {
+          let filtered = [...this.users];
+
+          // Filter by role
+          if (this.userFilters.role !== 'all') {
+            filtered = filtered.filter(user => user.role === this.userFilters.role);
+          }
+
+          // Filter by search
+          if (this.userFilters.search) {
+            const search = this.userFilters.search.toLowerCase();
+            filtered = filtered.filter(user =>
+              user.username.toLowerCase().includes(search) ||
+              user.name.toLowerCase().includes(search) ||
+              (user.contact && user.contact.toLowerCase().includes(search))
+            );
+          }
+
+          return filtered;
+        },
+
+        filteredItems() {
+          let filtered = this.menuItems;
+
+          // Filter by category
+          if (this.categoryFilter) {
+            filtered = filtered.filter(item => item.category === this.categoryFilter);
+          }
+
+          // Filter by search query
+          if (this.searchQuery) {
+            const query = this.searchQuery.toLowerCase();
+            filtered = filtered.filter(item =>
+              item.name.toLowerCase().includes(query) ||
+              item.category.toLowerCase().includes(query)
+            );
+          }
+
+          return filtered;
+        },
+
+        filteredOrders() {
+          let filtered = this.orders;
+
+          // Filter by status
+          if (this.statusFilter) {
+            filtered = filtered.filter(order => order.status === this.statusFilter);
+          }
+
+          // Filter by date
+          if (this.dateFilter) {
+            const now = new Date();
+            const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+            switch (this.dateFilter) {
+              case 'today':
+                filtered = filtered.filter(order => {
+                  const orderDate = new Date(order.timestamp);
+                  return orderDate >= today;
+                });
+                break;
+              case 'yesterday':
+                const yesterday = new Date(today);
+                yesterday.setDate(yesterday.getDate() - 1);
+                filtered = filtered.filter(order => {
+                  const orderDate = new Date(order.timestamp);
+                  return orderDate >= yesterday && orderDate < today;
+                });
+                break;
+              case 'week':
+                const weekAgo = new Date(today);
+                weekAgo.setDate(weekAgo.getDate() - 7);
+                filtered = filtered.filter(order => {
+                  const orderDate = new Date(order.timestamp);
+                  return orderDate >= weekAgo;
+                });
+                break;
+              case 'month':
+                const monthAgo = new Date(today);
+                monthAgo.setMonth(monthAgo.getMonth() - 1);
+                filtered = filtered.filter(order => {
+                  const orderDate = new Date(order.timestamp);
+                  return orderDate >= monthAgo;
+                });
+                break;
+            }
+          }
+
+          // Filter by search query (including phone number)
+          if (this.orderSearchQuery) {
+            const query = this.orderSearchQuery.toLowerCase();
+            filtered = filtered.filter(order =>
+              order.id.toLowerCase().includes(query) ||
+              order.customerName.toLowerCase().includes(query) ||
+              order.phone.toLowerCase().includes(query) ||
+              order.area?.toLowerCase().includes(query)
+            );
+          }
+
+          return filtered;
+        },
+
+        orderStatusCounts() {
+          const counts = {
+            'Pending': 0,
+            'Confirmed': 0,
+            'Preparing': 0,
+            'Ready': 0,
+            'Out for Delivery': 0,
+            'Delivered': 0,
+            'Cancelled': 0
+          };
+
+          this.orders.forEach(order => {
+            if (counts.hasOwnProperty(order.status)) {
+              counts[order.status]++;
+            }
+          });
+
+          return counts;
+        },
+
+        recentOrders() {
+          return this.orders.slice(0, 10);
+        },
+
+        categoryDistribution() {
+          const distribution = {};
+          this.categories.forEach(cat => {
+            distribution[cat] = this.menuItems.filter(item => item.category === cat);
+          });
+          return distribution;
+        },
+
+        popularItems() {
+          // Get items with discount or new badge as popular
+          return this.menuItems.filter(item => item.discount || item.badge === 'New');
+        },
+
+        totalRevenue() {
+          return this.orders.reduce((sum, order) => sum + (order.total || 0), 0);
+        }
+      },
+      watch: {
+        autoRefreshOrders(newVal) {
+          if (newVal) {
+            this.startOrdersAutoRefresh();
+          } else {
+            this.stopOrdersAutoRefresh();
+          }
+        },
+        currentView(newView) {
+          // Stop auto-refresh when leaving orders view
+          if (newView !== 'orders' && this.autoRefreshOrders) {
+            this.autoRefreshOrders = false;
+          }
+        }
+      },
+      methods: {
+        handleImageUpload(event) {
+          const file = event.target.files[0];
+          if (file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+              this.itemForm.imageBase64 = e.target.result;
+              this.itemForm.imageName = file.name;
+              this.imagePreview = e.target.result;
+            };
+            reader.readAsDataURL(file);
+          }
+        },
+
+        clearUserFilters() {
+          this.userFilters.search = '';
+          this.userFilters.role = 'all';
+        },
+
+        clearOrderFilters() {
+          this.statusFilter = '';
+          this.orderSearchQuery = '';
+          this.dateFilter = '';
+        },
+
+        startOrdersAutoRefresh() {
+          if (this.ordersRefreshInterval) {
+            clearInterval(this.ordersRefreshInterval);
+          }
+          this.ordersRefreshInterval = setInterval(() => {
+            this.fetchOrders(); // Silently refresh without notification
+          }, 2000); // Refresh every 2 seconds
+        },
+
+        stopOrdersAutoRefresh() {
+          if (this.ordersRefreshInterval) {
+            clearInterval(this.ordersRefreshInterval);
+            this.ordersRefreshInterval = null;
+          }
+        },
+
+        async handleLogin() {
+          this.loggingIn = true;
+          this.loginError = '';
+
+          try {
+            const username = this.loginForm.username.trim();
+            const password = this.loginForm.password.trim();
+
+            // Hardcoded Login without Firebase
+            if (username === 'Jafani' && password === 'Kottakkal@3') {
+              const user = { username: 'Jafani', role: 'admin', name: 'Jafani' };
+              this.isLoggedIn = true;
+              this.currentUser = user;
+              sessionStorage.setItem('user', JSON.stringify(user));
+              await this.loadDashboardData();
+            } else {
+              this.loginError = 'Invalid admin credentials.';
+            }
+          } catch (error) {
+            this.loginError = 'Login failed. Please try again.';
+          } finally {
+            this.loggingIn = false;
+          }
+        },
+
+        logout() {
+          this.isLoggedIn = false;
+          this.currentUser = null;
+          sessionStorage.removeItem('user');
+          this.loginForm = { username: '', password: '' };
+        },
+
+        async loadDashboardData() {
+          await Promise.all([
+            this.fetchMenuItems(),
+            this.fetchCategories(),
+            this.fetchStats(),
+            this.fetchOrders(),
+            this.fetchUsers(),
+            this.fetchBranches(),
+            this.fetchBanners()
+          ]);
+        },
+
+        async fetchMenuItems() {
+          try {
+            this.menuItems = await getMenuItems();
+          } catch (error) {
+            console.error('Error fetching items:', error);
+          }
+        },
+
+        async fetchCategories() {
+          try {
+            this.categories = await getCategories();
+          } catch (error) {
+            console.error('Error fetching categories:', error);
+          }
+        },
+
+        async fetchStats() {
+          try {
+            this.stats = await getDashboardStats();
+          } catch (error) {
+            console.error('Error fetching stats:', error);
+          }
+        },
+
+        openAddModal() {
+          this.editingItem = null;
+          this.editingItemId = null;
+          this.itemForm = {
+            name: '',
+            category: 'Popular!',
+            price: 0,
+            originalPrice: null,
+            discount: null,
+            servings: null,
+            badge: '',
+            image: '',
+            imageBase64: null,
+            imageName: null
+          };
+          this.imagePreview = null;
+          this.showAddModal = true;
+        },
+
+        editItem(item) {
+          this.editingItem = item;
+          this.itemForm = {
+            ...item,
+            imageBase64: null,
+            imageName: null
+          };
+          this.imagePreview = item.image || null;
+          this.showAddModal = true;
+        },
+
+        async deleteItem(item) {
+          const result = await Swal.fire({
+            title: 'Are you sure?',
+            text: "You won't be able to revert this!",
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#EAB308',
+            cancelButtonColor: '#6B7280',
+            confirmButtonText: 'Yes, delete it!',
+            background: '#121212',
+            color: '#fff'
+          });
+
+          if (!result.isConfirmed) return;
+
+          try {
+            const result = await deleteMenuItem(item.id);
+
+            if (result.success) {
+              await this.loadDashboardData();
+              Swal.fire({
+                title: 'Deleted!',
+                text: 'Item has been deleted.',
+                icon: 'success',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            } else {
+              Swal.fire({
+                title: 'Error!',
+                text: result.message,
+                icon: 'error',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            }
+          } catch (error) {
+            Swal.fire({
+              title: 'Error!',
+              text: 'Failed to delete item',
+              icon: 'error',
+              background: '#121212',
+              color: '#fff',
+              confirmButtonColor: '#EAB308'
+            });
+          }
+        },
+
+        async saveItem() {
+          this.saving = true;
+
+          try {
+            let result;
+            if (this.editingItem) {
+              result = await updateMenuItem(this.editingItem.id, this.itemForm);
+            } else {
+              result = await addMenuItem(this.itemForm);
+            }
+
+            if (result.success) {
+              await this.loadDashboardData();
+              this.closeModal();
+              Swal.fire({
+                title: 'Success!',
+                text: result.message,
+                icon: 'success',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            } else {
+              Swal.fire({
+                title: 'Error!',
+                text: result.message,
+                icon: 'error',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            }
+          } catch (error) {
+            Swal.fire({
+              title: 'Error!',
+              text: 'Failed to save item',
+              icon: 'error',
+              background: '#121212',
+              color: '#fff',
+              confirmButtonColor: '#EAB308'
+            });
+          } finally {
+            this.saving = false;
+          }
+        },
+
+        closeModal() {
+          this.showAddModal = false;
+          this.editingItem = null;
+          this.editingItemId = null;
+          this.itemForm = {
+            name: '',
+            category: 'Popular!',
+            price: 0,
+            originalPrice: null,
+            discount: null,
+            servings: null,
+            badge: '',
+            image: '',
+            imageBase64: null,
+            imageName: null
+          };
+          this.imagePreview = null;
+        },
+
+        async refreshData() {
+          await this.loadDashboardData();
+          Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: 'success',
+            title: 'Data refreshed successfully',
+            showConfirmButton: false,
+            timer: 3000,
+            background: '#121212',
+            color: '#fff'
+          });
+        },
+
+        async refreshOrders() {
+          await this.fetchOrders();
+          Swal.fire({
+            toast: true,
+            position: 'top-end',
+            icon: 'success',
+            title: 'Orders refreshed',
+            showConfirmButton: false,
+            timer: 2000,
+            background: '#121212',
+            color: '#fff'
+          });
+        },
+
+        async fetchOrders() {
+          try {
+            this.orders = await getOrders();
+          } catch (error) {
+            console.error('Error fetching orders:', error);
+          }
+        },
+
+        viewOrderDetails(order) {
+          this.selectedOrder = order;
+        },
+
+        async updateStatus(order) {
+          try {
+            const result = await updateOrderStatus(order.docId, order.status);
+
+            if (result.success) {
+              Swal.fire({
+                toast: true,
+                position: 'top-end',
+                icon: 'success',
+                title: 'Order status updated',
+                showConfirmButton: false,
+                timer: 2000,
+                background: '#121212',
+                color: '#fff'
+              });
+
+              // Ask if they want to notify via WhatsApp
+              if (order.phone) {
+                Swal.fire({
+                  title: 'Notify Customer?',
+                  text: 'Do you want to send a WhatsApp update to the customer?',
+                  icon: 'question',
+                  showCancelButton: true,
+                  confirmButtonColor: '#25D366',
+                  cancelButtonColor: '#4B5563',
+                  confirmButtonText: '<i class="fab fa-whatsapp"></i> Send WhatsApp',
+                  background: '#121212',
+                  color: '#fff'
+                }).then((result) => {
+                  if (result.isConfirmed) {
+                    let message = `Hello ${order.customerName},\n\nYour order #${order.id} status is now: *${order.status}*.\n\nThank you!`;
+                    if (order.status === 'Confirmed') {
+                      message = `Hello ${order.customerName},\n\nYour order #${order.id} has been *Confirmed*! We are preparing it now.\n\nThank you!`;
+                    }
+                    sendWhatsAppNotification(order.phone, message);
+                  }
+                });
+              }
+            } else {
+              Swal.fire({
+                title: 'Error!',
+                text: result.message,
+                icon: 'error',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            }
+          } catch (error) {
+            console.error('Error updating order status:', error);
+            Swal.fire({
+              title: 'Error!',
+              text: 'Failed to update order status',
+              icon: 'error',
+              background: '#121212',
+              color: '#fff',
+              confirmButtonColor: '#EAB308'
+            });
+          }
+        },
+
+        formatDate(timestamp) {
+          const date = new Date(timestamp);
+          return date.toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric'
+          });
+        },
+
+        formatTime(timestamp) {
+          const date = new Date(timestamp);
+          return date.toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit'
+          });
+        },
+
+        formatReceiptDate(timestamp) {
+          const date = new Date(timestamp);
+          return date.toLocaleDateString('en-US', {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+          });
+        },
+
+        formatReceiptTime(timestamp) {
+          const date = new Date(timestamp);
+          return date.toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: true
+          });
+        },
+
+        getStatusColor(status) {
+          const colors = {
+            'Pending': 'border-yellow-500 text-yellow-400',
+            'Confirmed': 'border-blue-500 text-blue-400',
+            'Preparing': 'border-purple-500 text-purple-400',
+            'Ready': 'border-green-500 text-green-400',
+            'Out for Delivery': 'border-cyan-500 text-cyan-400',
+            'Delivered': 'border-gray-500 text-gray-400',
+            'Cancelled': 'border-red-500 text-red-400'
+          };
+          return colors[status] || 'border-gray-500 text-gray-400';
+        },
+
+        getStatusTextColor(status) {
+          const colors = {
+            'Pending': 'text-yellow-400',
+            'Confirmed': 'text-blue-400',
+            'Preparing': 'text-purple-400',
+            'Ready': 'text-green-400',
+            'Out for Delivery': 'text-cyan-400',
+            'Delivered': 'text-gray-400',
+            'Cancelled': 'text-red-400'
+          };
+          return colors[status] || 'text-gray-400';
+        },
+
+        getStatusBadgeClass(status) {
+          const classes = {
+            'Pending': 'bg-yellow-900 text-yellow-300',
+            'Confirmed': 'bg-blue-900 text-blue-300',
+            'Preparing': 'bg-purple-900 text-purple-300',
+            'Ready': 'bg-green-900 text-green-300',
+            'Out for Delivery': 'bg-cyan-900 text-cyan-300',
+            'Delivered': 'bg-gray-700 text-gray-300',
+            'Cancelled': 'bg-red-900 text-red-300'
+          };
+          return classes[status] || 'bg-gray-700 text-gray-300';
+        },
+
+        printOrderInvoice(order) {
+          this.printOrder = order;
+          this.$nextTick(() => {
+            window.print();
+            setTimeout(() => {
+              this.printOrder = null;
+            }, 1000);
+          });
+        },
+
+        shareOrderViaWhatsApp(order) {
+          const items = order.items.map(item =>
+            `• ${item.quantity}x ${item.name} - Rs ${item.price * item.quantity}`
+          ).join('\n');
+
+          const message = `Hello ${order.customerName}! 👋\n\n*Order Details* #${order.id}\n\n📋 *Items:*\n${items}\n\n💰 *Total:* Rs ${order.total}\n📊 *Status:* ${order.status}\n\n${order.type === 'delivery' ? `📍 *Delivery to:* ${order.address}, ${order.area}` : '🏪 *Pickup Order*'}\n\nThank you for your order! 🙏`;
+
+          sendWhatsAppNotification(order.phone, message);
+        },
+
+        showToast(message) {
+          const toast = document.createElement('div');
+          toast.className = 'fixed bottom-4 right-4 bg-green-500 text-white px-4 py-2 rounded-lg z-50';
+          toast.textContent = message;
+          document.body.appendChild(toast);
+
+          setTimeout(() => {
+            toast.remove();
+          }, 3000);
+        },
+
+        handleImageError(event) {
+          event.target.src = 'https://placehold.co/400x400/121212/808080?text=No+Image';
+        },
+
+        // User Management Methods
+        async fetchUsers() {
+          try {
+            this.users = await getUsers();
+          } catch (error) {
+            console.error('Error fetching users:', error);
+          }
+        },
+
+        editUser(user) {
+          this.editingUser = user;
+          this.userForm = {
+            username: user.username,
+            password: '',
+            name: user.name,
+            role: user.role,
+            contact: user.contact
+          };
+          this.showUserModal = true;
+        },
+
+        async saveUser() {
+          this.savingUser = true;
+
+          try {
+            let result;
+            if (this.editingUser) {
+              const userData = { ...this.userForm };
+              if (!userData.password) {
+                userData.password = this.editingUser.password;
+              }
+              result = await updateUser(this.editingUser.id, userData);
+            } else {
+              result = await addUser(this.userForm);
+            }
+
+            if (result.success) {
+              await this.fetchUsers();
+              this.closeUserModal();
+              Swal.fire({
+                title: 'Success!',
+                text: result.message,
+                icon: 'success',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            } else {
+              Swal.fire({
+                title: 'Error!',
+                text: result.message,
+                icon: 'error',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            }
+          } catch (error) {
+            Swal.fire({
+              title: 'Error!',
+              text: 'Failed to save user',
+              icon: 'error',
+              background: '#121212',
+              color: '#fff',
+              confirmButtonColor: '#EAB308'
+            });
+          } finally {
+            this.savingUser = false;
+          }
+        },
+
+        async deleteUserConfirm(user) {
+          const result = await Swal.fire({
+            title: 'Are you sure?',
+            text: `Delete user "${user.username}"? This cannot be undone!`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#EAB308',
+            cancelButtonColor: '#6B7280',
+            confirmButtonText: 'Yes, delete user!',
+            background: '#121212',
+            color: '#fff'
+          });
+
+          if (!result.isConfirmed) return;
+
+          try {
+            const deleteResult = await deleteUser(user.id);
+
+            if (deleteResult.success) {
+              await this.fetchUsers();
+              Swal.fire({
+                title: 'Deleted!',
+                text: 'User has been deleted.',
+                icon: 'success',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            } else {
+              Swal.fire({
+                title: 'Error!',
+                text: deleteResult.message,
+                icon: 'error',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            }
+          } catch (error) {
+            Swal.fire({
+              title: 'Error!',
+              text: 'Failed to delete user',
+              icon: 'error',
+              background: '#121212',
+              color: '#fff',
+              confirmButtonColor: '#EAB308'
+            });
+          }
+        },
+
+        closeUserModal() {
+          this.showUserModal = false;
+          this.editingUser = null;
+          this.userForm = {
+            username: '',
+            password: '',
+            name: '',
+            role: 'kitchen',
+            contact: ''
+          };
+        },
+
+        getRoleBadgeClass(role) {
+          const classes = {
+            'admin': 'bg-purple-900 text-purple-300',
+            'kitchen': 'bg-orange-900 text-orange-300',
+            'rider': 'bg-blue-900 text-blue-300'
+          };
+          return classes[role] || 'bg-gray-700 text-gray-300';
+        },
+
+        // Branch Management Methods
+        async fetchBranches() {
+          try {
+            this.branches = await getBranches();
+          } catch (error) {
+            console.error('Error fetching branches:', error);
+          }
+        },
+
+        openAddBranchModal() {
+          this.editingBranch = null;
+          this.editingBranchId = null;
+          this.branchForm = {
+            name: '',
+            city: '',
+            area: '',
+            address: '',
+            phone: '',
+            timing: '',
+            active: true
+          };
+          this.showBranchModal = true;
+        },
+
+        editBranch(branch) {
+          this.editingBranch = branch;
+          this.editingBranchId = branch.id;
+          this.branchForm = { ...branch };
+          this.showBranchModal = true;
+        },
+
+        async saveBranch() {
+          this.savingBranch = true;
+
+          try {
+            let result;
+            if (this.editingBranch) {
+              result = await updateBranch(this.editingBranchId, this.branchForm);
+            } else {
+              result = await addBranch(this.branchForm);
+            }
+
+            if (result.success) {
+              await this.fetchBranches();
+              this.closeBranchModal();
+              Swal.fire({
+                title: 'Success!',
+                text: result.message,
+                icon: 'success',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            } else {
+              Swal.fire({
+                title: 'Error!',
+                text: result.message,
+                icon: 'error',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            }
+          } catch (error) {
+            Swal.fire({
+              title: 'Error!',
+              text: 'Failed to save branch',
+              icon: 'error',
+              background: '#121212',
+              color: '#fff',
+              confirmButtonColor: '#EAB308'
+            });
+          } finally {
+            this.savingBranch = false;
+          }
+        },
+
+        async deleteBranchConfirm(branch) {
+          const result = await Swal.fire({
+            title: 'Are you sure?',
+            text: "You won't be able to revert this!",
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#EAB308',
+            cancelButtonColor: '#6B7280',
+            confirmButtonText: 'Yes, delete it!',
+            background: '#121212',
+            color: '#fff'
+          });
+
+          if (result.isConfirmed) {
+            try {
+              const deleteResult = await deleteBranch(branch.id);
+
+              if (deleteResult.success) {
+                await this.fetchBranches();
+                Swal.fire({
+                  title: 'Deleted!',
+                  text: 'Branch has been deleted.',
+                  icon: 'success',
+                  background: '#121212',
+                  color: '#fff',
+                  confirmButtonColor: '#EAB308'
+                });
+              }
+            } catch (error) {
+              Swal.fire({
+                title: 'Error!',
+                text: 'Failed to delete branch',
+                icon: 'error',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            }
+          }
+        },
+
+        closeBranchModal() {
+          this.showBranchModal = false;
+          this.editingBranch = null;
+          this.editingBranchId = null;
+          this.branchForm = {
+            name: '',
+            city: '',
+            area: '',
+            address: '',
+            phone: '',
+            timing: '',
+            active: true
+          };
+        },
+
+        // Banner Management Methods
+        async fetchBanners() {
+          try {
+            this.banners = await getBanners();
+          } catch (error) {
+            console.error('Error fetching banners:', error);
+          }
+        },
+
+        handleBannerImageUpload(event) {
+          const file = event.target.files[0];
+          if (file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+              this.bannerForm.imageBase64 = e.target.result;
+              this.bannerForm.imageName = file.name;
+              this.bannerImagePreview = e.target.result;
+            };
+            reader.readAsDataURL(file);
+          }
+        },
+
+        openAddBannerModal() {
+          this.editingBanner = null;
+          this.editingBannerId = null;
+          this.bannerForm = {
+            title: '',
+            subtitle: '',
+            image: '',
+            imageBase64: null,
+            imageName: null,
+            link: '',
+            active: true
+          };
+          this.bannerImagePreview = null;
+          this.showBannerModal = true;
+        },
+
+        editBanner(banner) {
+          this.editingBanner = banner;
+          this.editingBannerId = banner.id;
+          this.bannerForm = {
+            ...banner,
+            imageBase64: null,
+            imageName: null
+          };
+          this.bannerImagePreview = banner.image || null;
+          this.showBannerModal = true;
+        },
+
+        async saveBanner() {
+          this.savingBanner = true;
+
+          try {
+            let result;
+            if (this.editingBanner) {
+              result = await updateBanner(this.editingBannerId, this.bannerForm);
+            } else {
+              result = await addBanner(this.bannerForm);
+            }
+
+            if (result.success) {
+              await this.fetchBanners();
+              this.closeBannerModal();
+              Swal.fire({
+                title: 'Success!',
+                text: result.message,
+                icon: 'success',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            } else {
+              Swal.fire({
+                title: 'Error!',
+                text: result.message,
+                icon: 'error',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            }
+          } catch (error) {
+            Swal.fire({
+              title: 'Error!',
+              text: 'Failed to save banner',
+              icon: 'error',
+              background: '#121212',
+              color: '#fff',
+              confirmButtonColor: '#EAB308'
+            });
+          } finally {
+            this.savingBanner = false;
+          }
+        },
+
+        async deleteBannerConfirm(banner) {
+          const result = await Swal.fire({
+            title: 'Are you sure?',
+            text: "You won't be able to revert this!",
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#EAB308',
+            cancelButtonColor: '#6B7280',
+            confirmButtonText: 'Yes, delete it!',
+            background: '#121212',
+            color: '#fff'
+          });
+
+          if (result.isConfirmed) {
+            try {
+              const deleteResult = await deleteBanner(banner.id);
+
+              if (deleteResult.success) {
+                await this.fetchBanners();
+                Swal.fire({
+                  title: 'Deleted!',
+                  text: 'Banner has been deleted.',
+                  icon: 'success',
+                  background: '#121212',
+                  color: '#fff',
+                  confirmButtonColor: '#EAB308'
+                });
+              }
+            } catch (error) {
+              Swal.fire({
+                title: 'Error!',
+                text: 'Failed to delete banner',
+                icon: 'error',
+                background: '#121212',
+                color: '#fff',
+                confirmButtonColor: '#EAB308'
+              });
+            }
+          }
+        },
+
+        closeBannerModal() {
+          this.showBannerModal = false;
+          this.editingBanner = null;
+          this.editingBannerId = null;
+          this.bannerForm = {
+            title: '',
+            subtitle: '',
+            image: '',
+            imageBase64: null,
+            imageName: null,
+            link: '',
+            active: true
+          };
+          this.bannerImagePreview = null;
+        }
+      },
+      mounted() {
+        // Check for existing session
+        const savedUser = sessionStorage.getItem('user');
+        if (savedUser) {
+          this.currentUser = JSON.parse(savedUser);
+          this.isLoggedIn = true;
+          this.loadDashboardData();
+        }
+      },
+
+      unmounted() {
+        // Cleanup intervals when component is destroyed
+        this.stopOrdersAutoRefresh();
+      }
+    }).mount('#app');
+  </script>
+
+  <!-- Footer -->
+  <footer class="bg-[#121212] border-t border-gray-800 mt-8">
+    <div class="container mx-auto px-4 py-6 text-center text-gray-500 text-sm">
+      <p class="mb-2">🍽️ <strong>Jafani Restaurant - Admin Dashboard</strong> | Owner: Ameer Jafani</p>
+      <p class="mb-2">Admin: <a href="tel:+919387762313" class="text-yellow-400 hover:text-yellow-300">+91
+          9387762313</a> | Kitchen: <a href="tel:+919142055902" class="text-yellow-400 hover:text-yellow-300">+91
+          9142055902</a> | Rider: <a href="tel:+918943573778" class="text-yellow-400 hover:text-yellow-300">+91
+          8943573778</a></p>
+      <p>&copy; 2026 All rights reserved. Management System</p>
+    </div>
+  </footer>
+</body>
+
+</html>

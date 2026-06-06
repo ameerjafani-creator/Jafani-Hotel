@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rider - Delivery Management</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.js"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css" rel="stylesheet" />
+  <!-- SweetAlert2 -->
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.all.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/sweetalert2@11/dist/sweetalert2.min.css">
+  <!-- Firebase Scripts -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <script src="firebaseAPI.js"></script>
+  <style>
+    [v-cloak] {
+      display: none;
+    }
+
+    .blink {
+      animation: blink 1s linear infinite;
+    }
+
+    @keyframes blink {
+      0% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: 0.3;
+      }
+
+      100% {
+        opacity: 1;
+      }
+    }
+
+    /* Mobile responsive improvements */
+    @media (max-width: 640px) {
+      .container {
+        padding-left: 0.5rem;
+        padding-right: 0.5rem;
+      }
+
+      .mobile-card {
+        border-radius: 0.5rem;
+      }
+
+      .mobile-text-sm {
+        font-size: 0.875rem;
+      }
+    }
+
+    /* Scrollbar styling */
+    .scrollbar-hide::-webkit-scrollbar {
+      display: none;
+    }
+
+    .scrollbar-hide {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Card hover effects */
+    .card-hover {
+      transition: all 0.3s ease;
+    }
+
+    .card-hover:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 20px 25px -5px rgba(250, 204, 21, 0.2);
+    }
+
+    /* Custom scrollbar */
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+    }
+
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.2);
+      border-radius: 3px;
+    }
+
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 3px;
+    }
+
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: rgba(255, 255, 255, 0.3);
+    }
+
+    /* Pulse animation */
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: 0.5;
+      }
+    }
+
+    .animate-pulse {
+      animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+  </style>
+</head>
+
+<body class="bg-[#0d0d0d] text-white">
+  <div id="app" v-cloak>
+    <!-- Login Screen -->
+    <div v-if="!isLoggedIn" class="min-h-screen flex items-center justify-center bg-[#0d0d0d]">
+      <div class="bg-[#121212] p-8 rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)] w-full max-w-md">
+        <div class="text-center mb-6">
+          <i class="fas fa-motorcycle text-6xl text-yellow-400 mb-4"></i>
+          <h2 class="text-3xl font-bold text-yellow-400">Rider Login</h2>
+        </div>
+
+        <form @submit.prevent="handleLogin">
+          <div class="mb-4">
+            <label class="block text-gray-400 text-sm font-bold mb-2">Username</label>
+            <input v-model="loginForm.username" type="text" required placeholder="Enter your username"
+              class="w-full px-4 py-3 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+          </div>
+
+          <div class="mb-6">
+            <label class="block text-gray-400 text-sm font-bold mb-2">Password</label>
+            <input v-model="loginForm.password" type="password" required placeholder="Enter your password"
+              class="w-full px-4 py-3 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+          </div>
+
+          <div v-if="loginError" class="mb-4 p-3 bg-red-900 text-red-200 rounded-lg text-sm">
+            <i class="fas fa-exclamation-circle mr-2"></i>{{ loginError }}
+          </div>
+
+          <button type="submit" :disabled="loggingIn"
+            class="w-full bg-yellow-400 text-black font-bold py-3 px-4 rounded-lg hover:bg-yellow-300 transition-colors disabled:opacity-50">
+            <span v-if="!loggingIn">Login as Rider</span>
+            <span v-else><i class="fas fa-spinner fa-spin mr-2"></i>Logging in...</span>
+          </button>
+        </form>
+
+        <p class="text-gray-500 text-sm mt-4 text-center">
+          Delivery Rider Portal
+        </p>
+      </div>
+    </div>
+
+    <!-- Rider Dashboard -->
+    <div v-else class="min-h-screen">
+      <!-- Top Header with Live Time -->
+      <div class="bg-[#121212] border-b border-gray-800 shadow-lg">
+        <div class="container mx-auto px-4 py-4">
+          <div class="flex justify-between items-center">
+            <div>
+              <h1 class="text-2xl font-bold text-yellow-400">
+                <i class="fas fa-motorcycle mr-2"></i>Rider Dashboard
+              </h1>
+              <p class="text-sm text-gray-400">{{ currentUser.name }} | {{ currentUser.contact }}</p>
+            </div>
+
+            <!-- Live Date & Time -->
+            <div class="text-center">
+              <div class="text-3xl font-bold font-mono text-yellow-400">{{ currentTime }}</div>
+              <div class="text-sm text-gray-400">{{ currentDate }}</div>
+            </div>
+
+            <button @click="logout"
+              class="bg-red-900 text-red-400 hover:bg-red-800 px-4 py-2 rounded-lg transition-colors">
+              <i class="fas fa-sign-out-alt mr-2"></i>Logout
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab Navigation -->
+      <div class="bg-[#121212] border-b border-gray-800 shadow-sm sticky top-0 z-40">
+        <div class="container mx-auto px-2 sm:px-4">
+          <div class="flex flex-wrap sm:flex-nowrap gap-1 sm:gap-2">
+            <button @click="activeTab = 'ready'" :class="['flex-1 sm:flex-initial px-3 sm:px-6 py-2 sm:py-3 font-semibold transition-all rounded-t-lg', 
+                       activeTab === 'ready' 
+                         ? 'bg-gradient-to-r from-yellow-400 to-yellow-500 text-black shadow-lg' 
+                         : 'text-gray-400 hover:bg-[#1a1a1a] hover:text-white']">
+              <i class="fas fa-box mr-1 sm:mr-2"></i>
+              <span class="hidden sm:inline">Ready for Pickup</span>
+              <span class="sm:hidden">Ready</span>
+              <span v-if="readyCount > 0"
+                class="ml-1 sm:ml-2 bg-red-500 text-white px-2 py-1 rounded-full text-xs font-bold animate-pulse">
+                {{ readyCount }}
+              </span>
+            </button>
+
+            <button @click="activeTab = 'delivering'" :class="['flex-1 sm:flex-initial px-3 sm:px-6 py-2 sm:py-3 font-semibold transition-all rounded-t-lg', 
+                       activeTab === 'delivering' 
+                         ? 'bg-gradient-to-r from-yellow-400 to-yellow-500 text-black shadow-lg' 
+                         : 'text-gray-400 hover:bg-[#1a1a1a] hover:text-white']">
+              <i class="fas fa-shipping-fast mr-1 sm:mr-2"></i>
+              <span class="hidden sm:inline">Out for Delivery</span>
+              <span class="sm:hidden">Delivering</span>
+              <span v-if="deliveringCount > 0"
+                class="ml-1 sm:ml-2 bg-orange-500 text-white px-2 py-1 rounded-full text-xs font-bold">
+                {{ deliveringCount }}
+              </span>
+            </button>
+
+            <button @click="activeTab = 'history'" :class="['flex-1 sm:flex-initial px-3 sm:px-6 py-2 sm:py-3 font-semibold transition-all rounded-t-lg', 
+                       activeTab === 'history' 
+                         ? 'bg-gradient-to-r from-yellow-400 to-yellow-500 text-black shadow-lg' 
+                         : 'text-gray-400 hover:bg-[#1a1a1a] hover:text-white']">
+              <i class="fas fa-history mr-2"></i>
+              Delivery History
+            </button>
+
+            <div class="ml-auto flex items-center space-x-2 sm:space-x-4 px-2 sm:px-4">
+              <div class="text-center bg-[#1a1a1a] px-3 py-2 rounded-lg">
+                <p class="text-xs text-gray-400 hidden sm:block">Today's Deliveries</p>
+                <p class="text-xs text-gray-400 sm:hidden">Delivered</p>
+                <p class="text-xl sm:text-2xl font-bold text-green-400">{{ todayDeliveries }}</p>
+              </div>
+              <div class="text-center bg-[#1a1a1a] px-3 py-2 rounded-lg">
+                <p class="text-xs text-gray-400 hidden sm:block">Total Earnings</p>
+                <p class="text-xs text-gray-400 sm:hidden">Earned</p>
+                <p class="text-xl sm:text-2xl font-bold text-yellow-400">Rs {{ todayEarnings }}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Main Content -->
+      <div class="container mx-auto px-4 py-6">
+        <!-- Ready for Pickup Tab -->
+        <div v-if="activeTab === 'ready'">
+          <h2 class="text-2xl font-bold mb-4 text-gray-800">
+            <i class="fas fa-box text-green-500 mr-2"></i>
+            Orders Ready for Pickup
+          </h2>
+
+          <div v-if="readyOrders.length === 0"
+            class="text-center py-12 bg-[#121212] rounded-lg shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)]">
+            <i class="fas fa-coffee text-6xl text-gray-400 mb-4"></i>
+            <p class="text-xl text-gray-400">No orders ready for pickup</p>
+            <p class="text-sm text-gray-500 mt-2">Orders will appear here when kitchen marks them ready</p>
+          </div>
+
+          <div v-else class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div v-for="order in readyOrders" :key="order.id"
+              class="bg-gradient-to-br from-[#1a1a1a] to-[#2a2a2a] rounded-xl shadow-[0_10px_30px_-5px_rgba(0,0,0,0.9)] overflow-hidden hover:shadow-[0_20px_40px_-5px_rgba(255,193,7,0.3)] transition-all duration-300 border border-yellow-500/30 hover:border-yellow-400">
+              <!-- Order Header -->
+              <div
+                class="bg-gradient-to-r from-yellow-500 via-amber-500 to-orange-500 text-white p-4 relative overflow-hidden">
+                <div class="absolute inset-0 bg-black/10"></div>
+                <div class="flex justify-between items-center relative z-10">
+                  <div>
+                    <h3 class="text-xl font-bold drop-shadow-lg">Order #{{ order.id }}</h3>
+                    <p class="text-sm text-yellow-100">Ready since: {{ formatTime(order.timestamp) }}</p>
+                  </div>
+                  <div class="text-right">
+                    <span
+                      class="bg-white/20 backdrop-blur text-white px-4 py-2 rounded-full text-sm font-bold animate-pulse border border-white/30">
+                      <i class="fas fa-bell mr-1"></i>READY
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Customer Info -->
+              <div class="p-4 bg-gradient-to-r from-blue-900/20 to-cyan-900/20 border-l-4 border-blue-500">
+                <h4 class="font-semibold text-blue-400 mb-2">
+                  <i class="fas fa-user-circle mr-2"></i>Customer Details
+                </h4>
+                <p class="font-medium text-lg text-white">{{ order.customerName }}</p>
+                <p class="text-cyan-400 font-semibold mt-1">
+                  <i class="fas fa-phone-alt mr-2"></i>{{ order.phone }}
+                </p>
+              </div>
+
+              <!-- Delivery Address -->
+              <div class="p-4 bg-gradient-to-r from-red-900/20 to-pink-900/20 border-l-4 border-red-500">
+                <h4 class="font-semibold text-red-400 mb-2">
+                  <i class="fas fa-map-marked-alt mr-2"></i>Delivery Address
+                </h4>
+                <p class="text-gray-200">{{ order.address }}</p>
+                <p class="text-gray-400 mt-1">{{ order.area }}, {{ order.city }}</p>
+              </div>
+
+              <!-- Order Items -->
+              <div class="p-4 bg-gradient-to-r from-purple-900/20 to-indigo-900/20 border-l-4 border-purple-500">
+                <h4 class="font-semibold text-purple-400 mb-3">
+                  <i class="fas fa-shopping-bag mr-2"></i>Order Items ({{ order.items.length }})
+                </h4>
+                <div class="space-y-2 max-h-32 overflow-y-auto custom-scrollbar">
+                  <div v-for="item in order.items" :key="item.id"
+                    class="flex justify-between text-sm bg-black/20 rounded px-2 py-1">
+                    <span class="text-gray-300">
+                      <span class="text-purple-400 font-bold">{{ item.quantity }}x</span> {{ item.name }}
+                    </span>
+                    <span class="text-green-400 font-semibold">Rs {{ item.price * item.quantity }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Payment Info -->
+              <div class="p-4 bg-gradient-to-r from-green-900/30 to-emerald-900/30 border-t-2 border-green-500/30">
+                <div class="flex flex-col gap-3">
+                  <div>
+                    <p class="text-sm text-gray-400 uppercase tracking-wider">Total Amount</p>
+                    <p
+                      class="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-emerald-400">
+                      Rs {{ order.total }}</p>
+                  </div>
+                  <div class="flex gap-3">
+                    <button @click="pickupOrder(order)"
+                      class="flex-1 bg-gradient-to-r from-yellow-400 to-orange-500 text-white font-bold px-6 py-3 rounded-lg hover:from-yellow-500 hover:to-orange-600 transition-all transform hover:scale-105 shadow-lg hover:shadow-yellow-500/25">
+                      <i class="fas fa-motorcycle mr-2"></i>Pick Up Order
+                    </button>
+                    <button @click="shareOrderViaWhatsApp(order)"
+                      class="flex-1 bg-gradient-to-r from-green-600 to-teal-600 text-white font-bold px-4 py-3 rounded-lg hover:from-green-700 hover:to-teal-700 transition-all transform hover:scale-105 shadow-lg hover:shadow-green-500/25">
+                      <i class="fab fa-whatsapp mr-2"></i>Share
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Out for Delivery Tab -->
+        <div v-if="activeTab === 'delivering'">
+          <h2 class="text-2xl font-bold mb-4 text-gray-800">
+            <i class="fas fa-shipping-fast text-blue-500 mr-2"></i>
+            Currently Delivering
+          </h2>
+
+          <div v-if="deliveringOrders.length === 0"
+            class="text-center py-12 bg-[#121212] rounded-lg shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)]">
+            <i class="fas fa-route text-6xl text-gray-400 mb-4"></i>
+            <p class="text-xl text-gray-400">No active deliveries</p>
+          </div>
+
+          <div v-else class="grid grid-cols-1 gap-4">
+            <div v-for="order in deliveringOrders" :key="order.id"
+              class="bg-[#121212] rounded-lg shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)] overflow-hidden border-2 border-yellow-400">
+              <div class="flex flex-col lg:flex-row">
+                <!-- Left Section - Order Info -->
+                <div class="lg:w-2/3 p-6">
+                  <div class="flex justify-between items-start mb-4">
+                    <div>
+                      <h3 class="text-2xl font-bold text-white">Order #{{ order.id }}</h3>
+                      <p class="text-sm text-gray-600">Pickup Time: {{ formatTime(order.deliveryTime) }}</p>
+                    </div>
+                    <span class="bg-blue-900 text-blue-400 px-3 py-1 rounded-full text-sm font-bold">
+                      OUT FOR DELIVERY
+                    </span>
+                  </div>
+
+                  <!-- Customer Contact -->
+                  <div
+                    class="bg-gradient-to-r from-blue-900/30 to-cyan-900/30 rounded-lg p-4 mb-4 border-l-4 border-blue-500">
+                    <h4 class="font-semibold text-blue-400 mb-2 uppercase tracking-wider text-sm">Customer Contact</h4>
+                    <p class="text-lg font-medium text-white">{{ order.customerName }}</p>
+                    <a :href="'tel:' + order.phone"
+                      class="text-cyan-400 font-semibold text-lg hover:text-cyan-300 transition-colors">
+                      <i class="fas fa-phone-alt mr-2"></i>{{ order.phone }}
+                    </a>
+                  </div>
+
+                  <!-- Delivery Location -->
+                  <div class="bg-gradient-to-r from-red-900/30 to-pink-900/30 rounded-lg p-4 border-l-4 border-red-500">
+                    <h4 class="font-semibold text-red-400 mb-2 uppercase tracking-wider text-sm">
+                      <i class="fas fa-map-marked-alt mr-2"></i>Delivery Location
+                    </h4>
+                    <p class="text-gray-200 font-medium">{{ order.address }}</p>
+                    <p class="text-gray-400 mt-1">{{ order.area }}, {{ order.city }}</p>
+                    <button
+                      class="mt-3 text-pink-400 hover:text-pink-300 text-sm transition-colors bg-pink-900/30 px-3 py-1 rounded">
+                      <i class="fas fa-map mr-2"></i>Open in Maps
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Right Section - Payment & Action -->
+                <div class="lg:w-1/3 bg-gradient-to-b from-[#2a2a2a] to-[#1a1a1a] p-6 border-l border-gray-700">
+                  <div
+                    class="text-center mb-6 bg-gradient-to-r from-green-900/30 to-emerald-900/30 rounded-lg p-4 border border-green-500/30">
+                    <p class="text-sm text-green-400 uppercase tracking-wider">Amount to Collect</p>
+                    <p
+                      class="text-4xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-green-400 to-emerald-400 mt-2">
+                      Rs {{ order.total }}</p>
+                    <p class="text-xs text-gray-400 mt-2">{{ order.paymentMethod || 'Cash on Delivery' }}</p>
+                  </div>
+
+                  <!-- Order Items Summary -->
+                  <div
+                    class="bg-gradient-to-r from-purple-900/30 to-indigo-900/30 rounded-lg p-4 mb-6 border-l-4 border-purple-500">
+                    <p class="text-sm font-semibold text-purple-400 mb-3 uppercase tracking-wider">Items ({{
+                      order.items.length }})</p>
+                    <div class="text-sm space-y-2 max-h-32 overflow-y-auto custom-scrollbar">
+                      <div v-for="item in order.items" :key="item.id"
+                        class="flex justify-between bg-black/20 rounded px-2 py-1">
+                        <span class="text-gray-300">
+                          <span class="text-purple-400 font-bold">{{ item.quantity }}x</span> {{ item.name }}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <button @click="markAsDelivered(order)"
+                    class="w-full bg-gradient-to-r from-green-500 to-emerald-600 text-white font-bold py-4 rounded-lg hover:from-green-600 hover:to-emerald-700 transition-all transform hover:scale-105 shadow-lg hover:shadow-green-500/25">
+                    <i class="fas fa-check-double mr-2"></i>Mark as Delivered
+                  </button>
+
+                  <button @click="shareOrderViaWhatsApp(order)"
+                    class="w-full mt-2 bg-gradient-to-r from-green-600 to-teal-600 text-white font-bold py-2 rounded-lg hover:from-green-700 hover:to-teal-700 transition-all transform hover:scale-105 shadow-lg hover:shadow-green-500/25 text-sm">
+                    <i class="fab fa-whatsapp mr-2"></i>Share via WhatsApp
+                  </button>
+
+                  <button @click="reportIssue(order)"
+                    class="w-full mt-3 bg-gradient-to-r from-red-600 to-pink-600 text-white font-bold py-2 rounded-lg hover:from-red-700 hover:to-pink-700 transition-all transform hover:scale-105 shadow-lg hover:shadow-red-500/25 text-sm">
+                    <i class="fas fa-exclamation-triangle mr-2"></i>Report Issue
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- History Tab -->
+        <div v-if="activeTab === 'history'">
+          <div class="bg-[#1a1a1a] rounded-lg shadow-xl overflow-hidden">
+            <div class="bg-gradient-to-r from-green-600 to-green-700 text-white p-4">
+              <h3 class="text-xl font-bold">My Delivery History</h3>
+              <p class="text-green-100 text-sm mt-1">Your completed deliveries</p>
+            </div>
+
+            <!-- Filter Bar -->
+            <div class="p-4 bg-[#222222] border-b border-gray-700">
+              <div class="flex flex-wrap gap-4">
+                <div class="flex-1 min-w-[200px]">
+                  <input v-model="historyFilters.search" type="text"
+                    placeholder="Search by order ID, customer, or area..."
+                    class="w-full px-4 py-2 bg-[#2a2a2a] text-gray-200 border border-gray-600 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent">
+                </div>
+                <div class="min-w-[150px]">
+                  <select v-model="historyFilters.dateRange"
+                    class="w-full px-4 py-2 bg-[#2a2a2a] text-gray-200 border border-gray-600 rounded-lg focus:ring-2 focus:ring-green-500">
+                    <option value="all">All Time</option>
+                    <option value="today">Today</option>
+                    <option value="week">This Week</option>
+                    <option value="month">This Month</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full">
+                <thead class="bg-[#2a2a2a]">
+                  <tr>
+                    <th class="px-6 py-3 text-left text-gray-300 font-semibold">Date/Time</th>
+                    <th class="px-6 py-3 text-left text-gray-300 font-semibold">Customer</th>
+                    <th class="px-6 py-3 text-left text-gray-300 font-semibold">Type</th>
+                    <th class="px-6 py-3 text-left text-gray-300 font-semibold">Items</th>
+                    <th class="px-6 py-3 text-left text-gray-300 font-semibold">Total</th>
+                    <th class="px-6 py-3 text-left text-gray-300 font-semibold">Status</th>
+                    <th class="px-6 py-3 text-left text-gray-300 font-semibold">Delivery Time</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="order in filteredDeliveryHistory" :key="order.id"
+                    class="border-t border-gray-700 hover:bg-[#2a2a2a] transition-colors">
+                    <td class="px-6 py-4 text-gray-300">
+                      <div>
+                        <div class="font-mono text-sm text-green-400">{{ order.id }}</div>
+                        <div class="text-xs text-gray-500">{{ formatDate(order.timestamp) }}</div>
+                        <div class="text-xs text-gray-500">{{ formatTime(order.timestamp) }}</div>
+                      </div>
+                    </td>
+                    <td class="px-6 py-4 text-gray-300">
+                      <div>
+                        <div class="font-medium">{{ order.customerName }}</div>
+                        <div class="text-xs text-gray-500">{{ order.area }}</div>
+                        <div class="text-xs text-gray-500">{{ order.customerPhone }}</div>
+                      </div>
+                    </td>
+                    <td class="px-6 py-4">
+                      <span
+                        :class="order.orderType === 'delivery' ? 'bg-blue-900 text-blue-300' : 'bg-purple-900 text-purple-300'"
+                        class="px-2 py-1 rounded-full text-xs font-semibold">
+                        {{ order.orderType === 'delivery' ? 'Delivery' : 'Pickup' }}
+                      </span>
+                    </td>
+                    <td class="px-6 py-4 text-gray-300 text-sm">
+                      <div v-for="item in order.items" :key="item.name" class="mb-1">
+                        <span class="text-gray-400">{{ item.quantity }}x</span> {{ item.name }}
+                      </div>
+                    </td>
+                    <td class="px-6 py-4 text-gray-300 font-semibold">
+                      Rs {{ order.total }}
+                    </td>
+                    <td class="px-6 py-4">
+                      <span class="bg-green-900 text-green-300 px-3 py-1 rounded-full text-xs font-bold">
+                        Delivered
+                      </span>
+                    </td>
+                    <td class="px-6 py-4 text-gray-300 text-sm">
+                      <div class="text-xs">
+                        <div>{{ formatTime(order.completedTime) }}</div>
+                        <div class="text-gray-500">{{ calculateDeliveryDuration(order.timestamp, order.completedTime) }}
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                  <tr v-if="filteredDeliveryHistory.length === 0">
+                    <td colspan="7" class="px-6 py-8 text-center text-gray-500">
+                      No delivery history found
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const { createApp } = Vue;
+
+    createApp({
+      data() {
+        return {
+          // Auth
+          isLoggedIn: false,
+          currentUser: null,
+          loginForm: {
+            username: '',
+            password: ''
+          },
+          loginError: '',
+          loggingIn: false,
+
+          // UI State
+          activeTab: 'ready',
+          currentTime: '',
+          currentDate: '',
+
+          // Data
+          orders: [],
+          deliveringOrders: [],
+          deliveryHistory: [],
+          refreshInterval: null,
+          timeInterval: null,
+
+          // History Filters
+          historyFilters: {
+            search: '',
+            dateRange: 'all'
+          }
+        }
+      },
+      computed: {
+        readyOrders() {
+          return this.orders.filter(o => o.status === 'Ready');
+        },
+        readyCount() {
+          return this.readyOrders.length;
+        },
+        deliveringCount() {
+          return this.deliveringOrders.length;
+        },
+        todayDeliveries() {
+          const today = new Date().toDateString();
+          return this.deliveryHistory.filter(o =>
+            new Date(o.completedTime).toDateString() === today
+          ).length;
+        },
+        todayEarnings() {
+          const today = new Date().toDateString();
+          const todayOrders = this.deliveryHistory.filter(o =>
+            new Date(o.completedTime).toDateString() === today
+          );
+          return todayOrders.reduce((sum, o) => sum + (o.total || 0), 0);
+        },
+        filteredDeliveryHistory() {
+          let filtered = [...this.deliveryHistory];
+
+          // Apply search filter
+          if (this.historyFilters.search) {
+            const search = this.historyFilters.search.toLowerCase();
+            filtered = filtered.filter(order =>
+              order.id.toLowerCase().includes(search) ||
+              order.customerName.toLowerCase().includes(search) ||
+              order.area.toLowerCase().includes(search)
+            );
+          }
+
+          // Apply date range filter
+          const now = new Date();
+          const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+          switch (this.historyFilters.dateRange) {
+            case 'today':
+              filtered = filtered.filter(order =>
+                new Date(order.timestamp).toDateString() === today.toDateString()
+              );
+              break;
+            case 'week':
+              const weekAgo = new Date(today);
+              weekAgo.setDate(weekAgo.getDate() - 7);
+              filtered = filtered.filter(order =>
+                new Date(order.timestamp) >= weekAgo
+              );
+              break;
+            case 'month':
+              const monthAgo = new Date(today);
+              monthAgo.setMonth(monthAgo.getMonth() - 1);
+              filtered = filtered.filter(order =>
+                new Date(order.timestamp) >= monthAgo
+              );
+              break;
+          }
+
+          return filtered;
+        }
+      },
+      methods: {
+        async handleLogin() {
+          this.loggingIn = true;
+          this.loginError = '';
+
+          try {
+            const username = this.loginForm.username.trim();
+            const password = this.loginForm.password.trim();
+
+            // Hardcoded Login without Firebase
+            if (username === 'Tippu' && password === 'Kadampuzha@3') {
+              const user = { username: 'Tippu', role: 'rider', name: 'Tippu' };
+              this.isLoggedIn = true;
+              this.currentUser = user;
+              sessionStorage.setItem('riderUser', JSON.stringify(user));
+              await this.loadOrders();
+              this.startAutoRefresh();
+              this.startClock();
+            } else {
+              this.loginError = 'Invalid rider credentials.';
+            }
+          } catch (error) {
+            this.loginError = 'Login failed. Please try again.';
+          } finally {
+            this.loggingIn = false;
+          }
+        },
+
+        logout() {
+          this.isLoggedIn = false;
+          this.currentUser = null;
+          sessionStorage.removeItem('riderUser');
+          this.stopAutoRefresh();
+          this.stopClock();
+          this.loginForm = { username: '', password: '' };
+        },
+
+        async loadOrders() {
+          try {
+            console.log('🏍️ Rider - loadOrders() called');
+            const orders = await getRiderOrders();
+            const history = await getRiderHistory(this.currentUser.username);
+
+            console.log('📦 Rider Orders Loaded:', {
+              total: orders.length,
+              orders: orders,
+              ready: orders.filter(o => o.status === 'Ready').length,
+              delivering: orders.filter(o => o.status === 'Out for Delivery').length
+            });
+
+            this.orders = orders;
+            this.deliveryHistory = history;
+
+            // Filter out orders that are already being delivered
+            this.deliveringOrders = this.deliveringOrders.filter(o =>
+              o.status === 'Out for Delivery'
+            );
+          } catch (error) {
+            console.error('Error loading orders:', error);
+          }
+        },
+
+        async pickupOrder(order) {
+          try {
+            console.log('🏍️ pickupOrder - order:', order);
+            console.log('🔍 Order details - id:', order.id, ', docId:', order.docId);
+
+            const result = await assignRiderToOrder(order.docId, this.currentUser.username);
+
+            console.log('📊 assignRiderToOrder result:', result);
+
+            if (result.success) {
+              // Move order to delivering list
+              order.status = 'Out for Delivery';
+              order.deliveryTime = new Date().toISOString();
+              this.deliveringOrders.push(order);
+
+              // Remove from ready orders
+              const index = this.orders.findIndex(o => o.id === order.id);
+              if (index > -1) {
+                this.orders.splice(index, 1);
+              }
+
+              this.activeTab = 'delivering';
+              this.showToast('Order picked up for delivery!', 'success');
+
+              if (order.phone) {
+                Swal.fire({
+                  title: 'Notify Customer?',
+                  text: 'Send WhatsApp update that order is out for delivery?',
+                  icon: 'question',
+                  showCancelButton: true,
+                  confirmButtonColor: '#25D366',
+                  cancelButtonColor: '#4B5563',
+                  confirmButtonText: '<i class="fab fa-whatsapp"></i> Notify',
+                  background: '#121212',
+                  color: '#fff'
+                }).then((res) => {
+                  if (res.isConfirmed) {
+                    const message = `Hello ${order.customerName},\n\nYour order #${order.id} is now *Out for Delivery* and will reach you shortly!\n\nThank you!`;
+                    sendWhatsAppNotification(order.phone, message);
+                  }
+                });
+              }
+            } else {
+              console.error('❌ Failed to assign rider:', result.message);
+              this.showToast(result.message || 'Failed to update order status', 'error');
+            }
+          } catch (error) {
+            console.error('❌ Exception in pickupOrder:', error);
+            this.showToast('Failed to update order status: ' + error.message, 'error');
+          }
+        },
+
+        async markAsDelivered(order) {
+          if (!confirm(`Confirm delivery of Order #${order.id} to ${order.customerName}?`)) {
+            return;
+          }
+
+          try {
+            console.log('✅ markAsDelivered - order:', order);
+            console.log('🔍 Order details - id:', order.id, ', docId:', order.docId);
+
+            const result = await window.completeDelivery(order.docId);
+
+            console.log('📊 completeDelivery result:', result);
+
+            if (result.success) {
+              // Remove from delivering list
+              const index = this.deliveringOrders.findIndex(o => o.id === order.id);
+              if (index > -1) {
+                this.deliveringOrders.splice(index, 1);
+              }
+
+              await this.loadOrders();
+              this.showToast('Order delivered successfully!', 'success');
+
+              if (order.phone) {
+                Swal.fire({
+                  title: 'Notify Customer?',
+                  text: 'Send WhatsApp update that order was delivered?',
+                  icon: 'question',
+                  showCancelButton: true,
+                  confirmButtonColor: '#25D366',
+                  cancelButtonColor: '#4B5563',
+                  confirmButtonText: '<i class="fab fa-whatsapp"></i> Notify',
+                  background: '#121212',
+                  color: '#fff'
+                }).then((res) => {
+                  if (res.isConfirmed) {
+                    const message = `Hello ${order.customerName},\n\nYour order #${order.id} has been successfully *Delivered*!\n\nEnjoy your meal!`;
+                    sendWhatsAppNotification(order.phone, message);
+                  }
+                });
+              }
+            } else {
+              console.error('❌ Failed to mark as delivered:', result.message);
+              this.showToast(result.message || 'Failed to mark delivery', 'error');
+            }
+          } catch (error) {
+            console.error('❌ Exception in markAsDelivered:', error);
+            this.showToast('Failed to mark delivery: ' + error.message, 'error');
+          }
+        },
+
+        reportIssue(order) {
+          alert('Issue reporting feature coming soon!');
+        },
+
+        shareOrderViaWhatsApp(order) {
+          const items = order.items.map(item =>
+            `• ${item.quantity}x ${item.name}`
+          ).join('\n');
+
+          const message = `Hello ${order.customerName}! 👋\n\n*Order is on the way!* 🚗\n\nOrder #${order.id}\n\n📋 *Items:*\n${items}\n\n💰 *Amount:* Rs ${order.total}\n📍 *Delivery Location:* ${order.address}, ${order.area}\n\n*I'll be there soon!* ⏰`;
+
+          sendWhatsAppNotification(order.phone, message);
+        },
+
+        startAutoRefresh() {
+          // Refresh orders every 2 seconds for real-time updates
+          this.refreshInterval = setInterval(() => {
+            this.loadOrders();
+          }, 2000);
+        },
+
+        stopAutoRefresh() {
+          if (this.refreshInterval) {
+            clearInterval(this.refreshInterval);
+          }
+        },
+
+        startClock() {
+          this.updateDateTime();
+          this.timeInterval = setInterval(() => {
+            this.updateDateTime();
+          }, 1000);
+        },
+
+        stopClock() {
+          if (this.timeInterval) {
+            clearInterval(this.timeInterval);
+          }
+        },
+
+        updateDateTime() {
+          const now = new Date();
+          this.currentTime = now.toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit'
+          });
+          this.currentDate = now.toLocaleDateString('en-US', {
+            weekday: 'long',
+            year: 'numeric',
+            month: 'long',
+            day: 'numeric'
+          });
+        },
+
+        formatDate(timestamp) {
+          return new Date(timestamp).toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: 'numeric'
+          });
+        },
+
+        formatTime(timestamp) {
+          return new Date(timestamp).toLocaleTimeString('en-US', {
+            hour: '2-digit',
+            minute: '2-digit'
+          });
+        },
+
+        calculateDeliveryDuration(startTime, endTime) {
+          const start = new Date(startTime);
+          const end = new Date(endTime);
+          const diff = Math.floor((end - start) / 60000); // in minutes
+
+          if (diff < 60) {
+            return `${diff} mins`;
+          } else {
+            const hours = Math.floor(diff / 60);
+            const mins = diff % 60;
+            return `${hours}h ${mins}m`;
+          }
+        },
+
+        showToast(message, type = 'info') {
+          const colors = {
+            success: 'bg-green-500',
+            error: 'bg-red-500',
+            info: 'bg-blue-500'
+          };
+
+          const toast = document.createElement('div');
+          toast.className = `fixed bottom-4 right-4 ${colors[type]} text-white px-6 py-3 rounded-lg shadow-lg z-50`;
+          toast.textContent = message;
+          document.body.appendChild(toast);
+
+          setTimeout(() => {
+            toast.remove();
+          }, 3000);
+        }
+      },
+      mounted() {
+        // Check for existing session
+        const savedUser = sessionStorage.getItem('riderUser');
+        if (savedUser) {
+          this.currentUser = JSON.parse(savedUser);
+          this.isLoggedIn = true;
+          this.loadOrders();
+          this.startAutoRefresh();
+          this.startClock();
+        }
+      },
+      unmounted() {
+        this.stopAutoRefresh();
+        this.stopClock();
+      }
+    }).mount('#app');
+  </script>
+
+  <!-- Footer -->
+  <footer class="bg-[#121212] border-t border-gray-800 mt-8">
+    <div class="container mx-auto px-4 py-6 text-center text-gray-500 text-sm">
+      <p class="mb-2">🍽️ <strong>Jafani Restaurant - Rider Portal</strong> | Owner: Ameer Jafani</p>
+      <p class="mb-2">Rider Support: <a href="tel:+918943573778" class="text-green-400 hover:text-green-300">+91
+          8943573778</a> | Kitchen: <a href="tel:+919142055902" class="text-green-400 hover:text-green-300">+91
+          9142055902</a></p>
+      <p>&copy; 2026 All rights reserved. Safe & Fast Delivery</p>
+    </div>
+  </footer>
+</body>
+
+</html>

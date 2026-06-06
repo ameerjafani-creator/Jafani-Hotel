@@ -1,0 +1,1659 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Popular Menu</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.js"></script>
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.3/css/all.min.css" rel="stylesheet" />
+  <!-- Firebase Scripts -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-storage-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <!-- Firebase Config and API -->
+  <script src="firebase-config.js"></script>
+  <script src="firebaseAPI.js"></script>
+  <style>
+    /* Custom scrollbar for horizontal nav */
+    .scrollbar-hide::-webkit-scrollbar {
+      display: none;
+    }
+
+    .scrollbar-hide {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    [v-cloak] {
+      display: none;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    .nav-sticky {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: #0d0d0d;
+    }
+
+    .slider-container {
+      overflow: hidden;
+      position: relative;
+    }
+
+    .slider-track {
+      display: flex;
+      transition: transform 0.5s ease-in-out;
+    }
+
+    .cart-badge {
+      position: absolute;
+      top: -8px;
+      right: -8px;
+      background: #ef4444;
+      color: white;
+      border-radius: 50%;
+      width: 20px;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      font-weight: bold;
+    }
+
+    /* Print styles for receipt */
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+
+      #receipt-content,
+      #receipt-content * {
+        visibility: visible;
+      }
+
+      #receipt-content {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 80mm;
+        font-family: 'Courier New', monospace;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+    }
+
+    .receipt-paper {
+      background: white;
+      color: black;
+      font-family: 'Courier New', monospace;
+      width: 80mm;
+      margin: 0 auto;
+      padding: 10mm;
+      box-shadow: 0 0 10px rgba(0, 0, 0, 0.5);
+    }
+
+    .receipt-line {
+      border-bottom: 1px dashed #000;
+      margin: 8px 0;
+    }
+
+    .receipt-double-line {
+      border-bottom: 3px double #000;
+      margin: 8px 0;
+    }
+
+    /* Mobile responsive styles */
+    @media (max-width: 640px) {
+      .modal-content {
+        width: 95% !important;
+        margin: 10px;
+      }
+    }
+
+    /* Dropdown styles */
+    .dropdown-enter-active,
+    .dropdown-leave-active {
+      transition: opacity 0.3s, transform 0.3s;
+    }
+
+    .dropdown-enter-from,
+    .dropdown-leave-to {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+
+    /* Animations for banner */
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+      }
+
+      to {
+        opacity: 1;
+      }
+    }
+
+    @keyframes slideUp {
+      from {
+        transform: translateY(30px);
+        opacity: 0;
+      }
+
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    .animate-slideUp {
+      animation: slideUp 0.8s ease-out forwards;
+    }
+
+    .animation-delay-200 {
+      animation-delay: 200ms;
+    }
+
+    .animation-delay-400 {
+      animation-delay: 400ms;
+    }
+
+    @keyframes slideInLeft {
+      from {
+        transform: translateX(-50px);
+        opacity: 0;
+      }
+
+      to {
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+
+    @keyframes slideInUp {
+      from {
+        transform: translateY(30px);
+        opacity: 0;
+      }
+
+      to {
+        transform: translateY(0);
+        opacity: 1;
+      }
+    }
+
+    .animate-slideInLeft {
+      animation: slideInLeft 0.8s ease-out forwards;
+    }
+
+    .animate-slideInUp {
+      animation: slideInUp 0.8s ease-out forwards;
+    }
+
+    /* Pulse animation */
+    @keyframes pulse {
+
+      0%,
+      100% {
+        opacity: 1;
+      }
+
+      50% {
+        opacity: 0.5;
+      }
+    }
+
+    .animate-pulse {
+      animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+    }
+  </style>
+</head>
+
+<body class="bg-[#0d0d0d] text-white font-sans" @click="closeDropdowns">
+
+  <div id="app" v-cloak>
+    <!-- Top Header Bar -->
+    <div class="bg-[#121212] border-b border-gray-800 px-2 sm:px-4 py-3">
+      <div class="flex justify-between items-center">
+        <!-- Order Type Selector -->
+        <div class="flex items-center gap-2 sm:gap-4">
+          <button @click="orderType = 'delivery'"
+            :class="['px-2 sm:px-4 py-2 rounded-lg transition-colors text-sm sm:text-base', orderType === 'delivery' ? 'bg-yellow-400 text-black' : 'bg-[#1a1a1a] text-white']">
+            <i class="fas fa-truck mr-1 sm:mr-2"></i><span class="hidden sm:inline">Delivery</span>
+          </button>
+          <button @click="orderType = 'pickup'"
+            :class="['px-2 sm:px-4 py-2 rounded-lg transition-colors text-sm sm:text-base', orderType === 'pickup' ? 'bg-yellow-400 text-black' : 'bg-[#1a1a1a] text-white']">
+            <i class="fas fa-store mr-1 sm:mr-2"></i><span class="hidden sm:inline">Pickup</span>
+          </button>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center gap-2">
+          <!-- Track Order Button -->
+          <button @click="showTrackOrder = true"
+            class="bg-yellow-500 text-black px-2 sm:px-4 py-2 rounded-lg hover:bg-yellow-400 transition-colors text-sm sm:text-base font-semibold">
+            <i class="fas fa-search mr-1 sm:mr-2"></i><span class="hidden sm:inline">Track</span>
+          </button>
+
+          <!-- Login Dropdown -->
+          <div class="relative">
+            <button @click="showLoginDropdown = !showLoginDropdown"
+              class="bg-gray-700 text-white px-3 sm:px-4 py-2 rounded-lg hover:bg-gray-600 transition-colors">
+              <i class="fas fa-user-circle text-lg"></i>
+            </button>
+
+            <!-- Dropdown Menu -->
+            <div v-if="showLoginDropdown" @click.stop
+              class="absolute right-0 mt-2 w-48 bg-white rounded-lg shadow-xl z-50">
+              <button @click="openLoginPage('dashboard')"
+                class="w-full text-left px-4 py-3 text-gray-800 hover:bg-gray-100 rounded-t-lg transition-colors">
+                <i class="fas fa-user-shield mr-2"></i>Admin Login
+              </button>
+              <button @click="openLoginPage('kitchen')"
+                class="w-full text-left px-4 py-3 text-gray-800 hover:bg-gray-100 transition-colors">
+                <i class="fas fa-utensils mr-2"></i>Kitchen Login
+              </button>
+              <button @click="openLoginPage('rider')"
+                class="w-full text-left px-4 py-3 text-gray-800 hover:bg-gray-100 rounded-b-lg transition-colors">
+                <i class="fas fa-motorcycle mr-2"></i>Rider Login
+              </button>
+            </div>
+          </div>
+
+          <!-- Cart Button -->
+          <button @click="showCart = true"
+            class="relative bg-yellow-400 text-black px-2 sm:px-4 py-2 rounded-lg hover:bg-yellow-300 transition-colors text-sm sm:text-base">
+            <i class="fas fa-shopping-cart mr-1 sm:mr-2"></i><span class="hidden sm:inline">Cart</span>
+            <span v-if="cartItemsCount > 0" class="cart-badge">{{ cartItemsCount }}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Banner Slider -->
+      <div
+        class="slider-container h-72 sm:h-80 md:h-96 lg:h-[450px] relative bg-gradient-to-br from-[#1a1a1a] via-[#121212] to-[#0d0d0d] overflow-hidden shadow-2xl rounded-b-2xl">
+        <!-- Loading Skeleton -->
+        <div v-if="loading && banners.length === 0" class="absolute inset-0 flex items-center justify-center">
+          <div class="w-full h-full bg-gradient-to-r from-gray-800 via-gray-700 to-gray-800 animate-pulse">
+            <div class="absolute bottom-0 left-0 right-0 p-6 md:p-10">
+              <div class="h-10 md:h-14 bg-gray-600 rounded-lg mb-3 w-3/4 animate-pulse"></div>
+              <div class="h-5 md:h-7 bg-gray-600 rounded-lg w-1/2 animate-pulse"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Slider Content -->
+        <div v-if="banners.length > 0" class="slider-track h-full relative"
+          :style="`transform: translateX(-${currentSlide * 100}%)`">
+          <div v-for="(banner, index) in banners" :key="banner.id" class="w-full h-full flex-shrink-0 relative"
+            :class="{'opacity-0': index !== currentSlide, 'opacity-100': index === currentSlide}">
+            <!-- Background Image with Parallax Effect -->
+            <div class="absolute inset-0 transform scale-110">
+              <img :src="banner.image" :alt="banner.title"
+                class="w-full h-full object-cover transform transition-transform duration-[3000ms]"
+                :class="{'scale-100': index === currentSlide, 'scale-110': index !== currentSlide}"
+                @load="$event.target.classList.add('fade-in')" @error="handleImageError">
+            </div>
+
+            <!-- Gradient Overlays -->
+            <div class="absolute inset-0 bg-gradient-to-t from-black via-black/40 to-transparent"></div>
+            <div class="absolute inset-0 bg-gradient-to-r from-black/70 via-transparent to-transparent"></div>
+
+            <!-- Content Area -->
+            <div class="absolute bottom-0 left-0 right-0 p-8 md:p-12 lg:p-16">
+              <div class="max-w-3xl">
+                <h2 class="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-black text-white mb-3 md:mb-4"
+                  :class="{'animate-slideInLeft': index === currentSlide}">
+                  {{ banner.title }}
+                </h2>
+                <p class="text-lg sm:text-xl md:text-2xl text-gray-100 mb-6"
+                  :class="{'animate-slideInLeft animation-delay-200': index === currentSlide}">
+                  {{ banner.subtitle }}
+                </p>
+                <button v-if="banner.link"
+                  class="bg-yellow-400 text-black px-6 py-3 rounded-full font-bold hover:bg-yellow-300 transform hover:scale-105 transition-all shadow-lg"
+                  :class="{'animate-slideInUp animation-delay-400': index === currentSlide}">
+                  <i class="fas fa-shopping-cart mr-2"></i>Order Now
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- No Banners Message -->
+        <div v-if="!loading && banners.length === 0"
+          class="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-gray-900 to-gray-800">
+          <div class="text-center">
+            <i class="fas fa-image text-6xl text-gray-600 mb-4"></i>
+            <p class="text-gray-400 text-lg">No banners available</p>
+          </div>
+        </div>
+
+        <!-- Slider Controls (Only show if banners exist) -->
+        <button v-if="banners.length > 1" @click="previousSlide"
+          class="absolute left-4 top-1/2 -translate-y-1/2 bg-gradient-to-r from-black/70 to-black/50 backdrop-blur-sm text-white p-3 rounded-full hover:from-black/90 hover:to-black/70 transition-all transform hover:scale-110 group">
+          <i class="fas fa-chevron-left group-hover:-translate-x-1 transition-transform"></i>
+        </button>
+        <button v-if="banners.length > 1" @click="nextSlide"
+          class="absolute right-4 top-1/2 -translate-y-1/2 bg-gradient-to-r from-black/50 to-black/70 backdrop-blur-sm text-white p-3 rounded-full hover:from-black/70 hover:to-black/90 transition-all transform hover:scale-110 group">
+          <i class="fas fa-chevron-right group-hover:translate-x-1 transition-transform"></i>
+        </button>
+
+        <!-- Slider Dots -->
+        <div v-if="banners.length > 1"
+          class="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2 bg-black/30 backdrop-blur-sm px-3 py-2 rounded-full">
+          <button v-for="(banner, index) in banners" :key="index" @click="currentSlide = index" :class="['h-2 rounded-full transition-all duration-300 hover:bg-yellow-300', 
+                   currentSlide === index ? 'bg-yellow-400 w-8' : 'bg-white/50 w-2 hover:w-3']">
+          </button>
+        </div>
+      </div>
+
+      <!-- Navigation -->
+      <nav class="nav-sticky flex space-x-3 overflow-x-auto scrollbar-hide p-4 border-b border-gray-800"
+        ref="navContainer">
+        <button v-for="category in categories" :key="category" @click="scrollToCategory(category)"
+          :ref="'navBtn-' + category" :class="[
+          'flex-shrink-0 rounded-xl px-6 py-2 font-normal text-base whitespace-nowrap transition-colors',
+          activeCategory === category 
+            ? 'bg-yellow-400 text-black' 
+            : 'bg-[#121212] text-white hover:bg-[#1a1a1a]'
+        ]" type="button">
+          {{ category }}
+        </button>
+      </nav>
+
+      <!-- Loading State -->
+      <div v-if="loading" class="flex justify-center items-center h-64">
+        <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-yellow-400"></div>
+      </div>
+
+      <!-- Error State -->
+      <div v-if="error" class="px-8 pt-6">
+        <div class="bg-red-900 text-red-200 p-4 rounded-lg">
+          <i class="fas fa-exclamation-triangle mr-2"></i>
+          {{ error }}
+        </div>
+      </div>
+
+      <!-- Content Sections -->
+      <div v-if="!loading && !error" class="px-8">
+        <!-- Category Section -->
+        <section v-for="category in categories" :key="category" :ref="'section-' + category" class="pt-6 mb-12">
+
+          <h1 class="text-3xl font-extrabold mb-4">{{ category }}</h1>
+
+          <!-- Empty State -->
+          <div v-if="getItemsByCategory(category).length === 0" class="text-gray-400 text-center py-12">
+            <i class="fas fa-inbox text-6xl mb-4"></i>
+            <p>No items available in {{ category }}</p>
+          </div>
+
+          <!-- Menu Grid -->
+          <div v-else class="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
+            <div v-for="item in getItemsByCategory(category)" :key="item.id"
+              class="bg-[#121212] rounded-xl shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)] p-3 flex flex-col">
+
+              <!-- Item Image -->
+              <img :alt="item.name" :src="item.image" @error="handleImageError"
+                class="rounded-xl mb-3 object-cover w-full aspect-square" height="400" width="400" />
+
+              <!-- Badges and Price Row -->
+              <div class="flex items-center justify-between mb-1 flex-wrap gap-1">
+                <!-- Discount Badge -->
+                <span v-if="item.discount" class="bg-yellow-400 text-black text-xs font-semibold rounded px-2 py-0.5">
+                  Save <span class="font-normal">{{ item.discount }}%</span>
+                </span>
+
+                <!-- New Badge -->
+                <span v-if="item.badge === 'New'"
+                  class="bg-green-700 text-green-300 text-xs font-semibold rounded px-2 py-0.5 flex items-center gap-1">
+                  <i class="fas fa-star"></i>
+                  New!
+                  <span v-if="item.servings && item.badge" class="ml-1 text-yellow-300 text-[10px] font-normal">
+                    x {{ item.servings }}
+                  </span>
+                </span>
+
+                <!-- Price -->
+                <span class="text-gray-400 font-semibold text-sm flex items-center gap-1 ml-auto">
+                  Rs {{ item.price }}
+                  <span v-if="item.originalPrice" class="line-through text-gray-600 text-xs font-normal">
+                    Rs {{ item.originalPrice }}
+                  </span>
+                </span>
+              </div>
+
+              <!-- Item Name -->
+              <h2 class="text-lg font-semibold mb-1 flex items-center gap-2">
+                <span v-if="item.servings && !item.badge"
+                  class="bg-[#4a3c1a] rounded px-2 py-0.5 text-xs flex items-center gap-1">
+                  <i class="fas fa-user"></i>
+                  x {{ item.servings }}
+                </span>
+                {{ item.name }}
+              </h2>
+
+              <!-- Add Button -->
+              <button @click="addToCart(item)" :aria-label="'Add ' + item.name"
+                class="self-end mt-auto bg-yellow-400 text-black rounded-full w-12 h-12 flex items-center justify-center shadow-[0_10px_15px_-3px_rgba(0,0,0,0.7)] hover:bg-yellow-300 transition-colors">
+                <i class="fas fa-plus text-2xl"></i>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Cart Modal -->
+      <div v-if="showCart" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div class="bg-[#121212] rounded-xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
+          <!-- Cart Header -->
+          <div class="p-4 border-b border-gray-800 flex justify-between items-center">
+            <h2 class="text-2xl font-bold text-yellow-400">Shopping Cart</h2>
+            <button @click="showCart = false" class="text-gray-400 hover:text-white">
+              <i class="fas fa-times text-xl"></i>
+            </button>
+          </div>
+
+          <!-- Cart Items -->
+          <div class="flex-1 overflow-y-auto p-4">
+            <div v-if="cart.length === 0" class="text-center py-12 text-gray-400">
+              <i class="fas fa-shopping-cart text-6xl mb-4"></i>
+              <p>Your cart is empty</p>
+            </div>
+
+            <div v-else class="space-y-4">
+              <div v-for="item in cart" :key="item.id" class="bg-[#1a1a1a] rounded-lg p-4 flex items-center gap-4">
+                <img :src="item.image" :alt="item.name" @error="handleImageError"
+                  class="w-20 h-20 rounded-lg object-cover">
+                <div class="flex-1">
+                  <h3 class="font-semibold">{{ item.name }}</h3>
+                  <p class="text-gray-400">Rs {{ item.price }} each</p>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button @click="updateQuantity(item, -1)" class="bg-gray-700 w-8 h-8 rounded-full hover:bg-gray-600">
+                    <i class="fas fa-minus text-xs"></i>
+                  </button>
+                  <span class="w-8 text-center">{{ item.quantity }}</span>
+                  <button @click="updateQuantity(item, 1)" class="bg-gray-700 w-8 h-8 rounded-full hover:bg-gray-600">
+                    <i class="fas fa-plus text-xs"></i>
+                  </button>
+                </div>
+                <div class="text-right">
+                  <p class="font-semibold">Rs {{ item.price * item.quantity }}</p>
+                  <button @click="removeFromCart(item)" class="text-red-400 hover:text-red-300 text-sm">
+                    Remove
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Cart Footer -->
+          <div v-if="cart.length > 0" class="p-4 border-t border-gray-800">
+            <div class="flex justify-between mb-4">
+              <span class="text-lg">Subtotal:</span>
+              <span class="text-lg font-bold text-yellow-400">Rs {{ cartTotal }}</span>
+            </div>
+            <button @click="proceedToCheckout"
+              class="w-full bg-yellow-400 text-black font-bold py-3 rounded-lg hover:bg-yellow-300 transition-colors">
+              Proceed to Checkout
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Checkout Modal -->
+      <div v-if="showCheckout" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div class="bg-[#121212] rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6">
+          <h2 class="text-2xl font-bold text-yellow-400 mb-6">Checkout</h2>
+
+          <!-- Order Type Selection -->
+          <div class="mb-6">
+            <h3 class="text-lg font-semibold mb-3">Order Type</h3>
+            <div class="flex gap-4">
+              <button @click="checkoutForm.orderType = 'delivery'"
+                :class="['flex-1 p-4 rounded-lg border-2 transition-colors', 
+                       checkoutForm.orderType === 'delivery' ? 'border-yellow-400 bg-yellow-400/10' : 'border-gray-700']">
+                <i class="fas fa-truck text-2xl mb-2"></i>
+                <p class="font-semibold">Delivery</p>
+                <p class="text-sm text-gray-400">Get it delivered to your door</p>
+              </button>
+              <button @click="checkoutForm.orderType = 'pickup'"
+                :class="['flex-1 p-4 rounded-lg border-2 transition-colors', 
+                       checkoutForm.orderType === 'pickup' ? 'border-yellow-400 bg-yellow-400/10' : 'border-gray-700']">
+                <i class="fas fa-store text-2xl mb-2"></i>
+                <p class="font-semibold">Pickup</p>
+                <p class="text-sm text-gray-400">Pick it up from our branch</p>
+              </button>
+            </div>
+          </div>
+
+          <!-- Customer Info -->
+          <div class="mb-6">
+            <h3 class="text-lg font-semibold mb-3">Customer Information</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-gray-400 text-sm mb-1">Name *</label>
+                <input v-model="checkoutForm.name" type="text" required
+                  class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+              </div>
+              <div>
+                <label class="block text-gray-400 text-sm mb-1">Phone/WhatsApp *</label>
+                <input v-model="checkoutForm.phone" type="tel" required placeholder="+92 3XX XXXXXXX"
+                  class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+              </div>
+              <div class="md:col-span-2">
+                <label class="block text-gray-400 text-sm mb-1">Email *</label>
+                <input v-model="checkoutForm.email" type="email" required
+                  class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+              </div>
+            </div>
+          </div>
+
+          <!-- Delivery Address (if delivery selected) -->
+          <div v-if="checkoutForm.orderType === 'delivery'" class="mb-6">
+            <h3 class="text-lg font-semibold mb-3">Delivery Address</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-gray-400 text-sm mb-1">City *</label>
+                <select v-model="checkoutForm.city" @change="checkoutForm.area = ''" required
+                  class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+                  <option value="">Select City</option>
+                  <option value="Karachi">Karachi</option>
+                  <option value="Lahore">Lahore</option>
+                  <option value="Islamabad">Islamabad</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-gray-400 text-sm mb-1">Area *</label>
+                <input v-model="checkoutForm.area" type="text" required placeholder="Enter your area"
+                  class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+              </div>
+              <div class="md:col-span-2">
+                <label class="block text-gray-400 text-sm mb-1">Complete Address *</label>
+                <textarea v-model="checkoutForm.address" required rows="3"
+                  class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+              </textarea>
+              </div>
+            </div>
+          </div>
+
+          <!-- Pickup Branch (if pickup selected) -->
+          <div v-if="checkoutForm.orderType === 'pickup'" class="mb-6">
+            <h3 class="text-lg font-semibold mb-3">Select Pickup Branch</h3>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="block text-gray-400 text-sm mb-1">City *</label>
+                <select v-model="checkoutForm.city" @change="checkoutForm.branch = ''" required
+                  class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none">
+                  <option value="">Select City</option>
+                  <option v-for="city in availableCities" :key="city" :value="city">{{ city }}</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-gray-400 text-sm mb-1">Branch *</label>
+                <select v-model="checkoutForm.branch" required :disabled="!checkoutForm.city"
+                  class="w-full px-4 py-2 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none disabled:opacity-50">
+                  <option value="">Select Branch</option>
+                  <option v-for="branch in filteredBranches" :key="branch.name" :value="branch.name">
+                    {{ branch.name }} - {{ branch.area }}
+                  </option>
+                </select>
+              </div>
+            </div>
+            <div v-if="selectedBranch" class="mt-4 p-4 bg-[#1a1a1a] rounded-lg">
+              <p class="font-semibold">{{ selectedBranch.name }}</p>
+              <p class="text-sm text-gray-400">{{ selectedBranch.address }}</p>
+              <p class="text-sm text-gray-400">{{ selectedBranch.timing }}</p>
+              <p class="text-sm text-gray-400">{{ selectedBranch.phone }}</p>
+            </div>
+          </div>
+
+          <!-- Order Summary -->
+          <div class="mb-6">
+            <h3 class="text-lg font-semibold mb-3">Order Summary</h3>
+            <div class="bg-[#1a1a1a] rounded-lg p-4">
+              <div class="space-y-2">
+                <div class="flex justify-between">
+                  <span>Subtotal</span>
+                  <span>Rs {{ cartTotal }}</span>
+                </div>
+                <div v-if="checkoutForm.orderType === 'delivery'" class="flex justify-between">
+                  <span>Delivery Charge</span>
+                  <span>Rs {{ deliveryCharge }}</span>
+                </div>
+                <div class="flex justify-between font-bold text-yellow-400 pt-2 border-t border-gray-700">
+                  <span>Total</span>
+                  <span>Rs {{ orderTotal }}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="flex gap-4">
+            <button @click="showCheckout = false"
+              class="flex-1 px-6 py-3 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors">
+              Back to Cart
+            </button>
+            <button @click="placeOrder" :disabled="placingOrder"
+              class="flex-1 px-6 py-3 rounded-lg bg-yellow-400 text-black font-bold hover:bg-yellow-300 transition-colors disabled:opacity-50">
+              <span v-if="!placingOrder">Place Order</span>
+              <span v-else><i class="fas fa-spinner fa-spin mr-2"></i>Processing...</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Invoice/Receipt Modal -->
+      <div v-if="showInvoice && orderDetails"
+        class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div class="bg-[#121212] rounded-xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
+          <!-- Modal Header -->
+          <div class="p-4 border-b border-gray-800 flex justify-between items-center no-print">
+            <h2 class="text-xl font-bold text-yellow-400">Order Invoice</h2>
+            <button @click="closeInvoice" class="text-gray-400 hover:text-white">
+              <i class="fas fa-times text-xl"></i>
+            </button>
+          </div>
+
+          <!-- Receipt Content -->
+          <div id="receipt-content" class="receipt-paper">
+            <!-- Store Header -->
+            <div style="text-align: center; margin-bottom: 16px;">
+              <h1 style="font-size: 20px; font-weight: bold; margin: 0;">🍽️ Jafani Restaurant</h1>
+              <p style="font-size: 12px; margin: 4px 0;">Owner: Ameer Jafani</p>
+              <p style="font-size: 12px; margin: 4px 0;">Admin: +919387762313 | Kitchen: +919142055902</p>
+            </div>
+
+            <div class="receipt-double-line"></div>
+
+            <!-- Order Info -->
+            <div style="font-size: 12px; margin-bottom: 12px;">
+              <div style="display: flex; justify-content: space-between;">
+                <span>Order #:</span>
+                <span style="font-weight: bold;">{{ orderDetails.orderId }}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between;">
+                <span>Date:</span>
+                <span>{{ formatReceiptDate(orderDetails.timestamp) }}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between;">
+                <span>Time:</span>
+                <span>{{ formatReceiptTime(orderDetails.timestamp) }}</span>
+              </div>
+              <div style="display: flex; justify-content: space-between;">
+                <span>Type:</span>
+                <span style="text-transform: uppercase; font-weight: bold;">{{ orderDetails.type }}</span>
+              </div>
+            </div>
+
+            <div class="receipt-line"></div>
+
+            <!-- Customer Info -->
+            <div style="font-size: 12px; margin-bottom: 12px;">
+              <div style="font-weight: bold; margin-bottom: 4px;">CUSTOMER:</div>
+              <div>{{ orderDetails.customerName }}</div>
+              <div>{{ orderDetails.phone }}</div>
+              <div v-if="orderDetails.type === 'delivery'">
+                <div style="margin-top: 4px;">DELIVERY TO:</div>
+                <div>{{ orderDetails.address }}</div>
+                <div>{{ orderDetails.area }}, {{ orderDetails.city }}</div>
+              </div>
+              <div v-else>
+                <div style="margin-top: 4px;">PICKUP FROM:</div>
+                <div>{{ orderDetails.branch }}</div>
+              </div>
+            </div>
+
+            <div class="receipt-double-line"></div>
+
+            <!-- Items Header -->
+            <div style="font-size: 12px; font-weight: bold; margin-bottom: 8px;">
+              <div style="display: flex;">
+                <span style="flex: 2;">ITEM</span>
+                <span style="flex: 1; text-align: center;">QTY</span>
+                <span style="flex: 1; text-align: center;">PRICE</span>
+                <span style="flex: 1; text-align: right;">TOTAL</span>
+              </div>
+            </div>
+
+            <div class="receipt-line"></div>
+
+            <!-- Items List -->
+            <div style="font-size: 11px;">
+              <div v-for="item in orderDetails.items" :key="item.id" style="margin-bottom: 8px;">
+                <div style="display: flex;">
+                  <span style="flex: 2; word-break: break-word;">{{ item.name }}</span>
+                  <span style="flex: 1; text-align: center;">{{ item.quantity }}</span>
+                  <span style="flex: 1; text-align: center;">{{ item.price }}</span>
+                  <span style="flex: 1; text-align: right;">{{ item.price * item.quantity }}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="receipt-double-line"></div>
+
+            <!-- Totals -->
+            <div style="font-size: 12px;">
+              <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                <span>Subtotal:</span>
+                <span>Rs {{ orderDetails.subtotal }}</span>
+              </div>
+              <div v-if="orderDetails.deliveryCharge > 0"
+                style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+                <span>Delivery:</span>
+                <span>Rs {{ orderDetails.deliveryCharge }}</span>
+              </div>
+              <div
+                style="display: flex; justify-content: space-between; font-size: 16px; font-weight: bold; margin-top: 8px;">
+                <span>TOTAL:</span>
+                <span>Rs {{ orderDetails.total }}</span>
+              </div>
+            </div>
+
+            <div class="receipt-double-line"></div>
+
+            <!-- Footer -->
+            <div style="text-align: center; margin-top: 16px; font-size: 11px;">
+              <p style="margin: 4px 0;">Thank you for your order!</p>
+              <p style="margin: 4px 0;">Please keep this receipt for reference</p>
+              <p v-if="orderDetails.type === 'delivery'" style="margin: 8px 0; font-weight: bold;">
+                Estimated Delivery: 30-45 mins
+              </p>
+              <p v-else style="margin: 8px 0; font-weight: bold;">
+                Pickup Time: 20-30 mins
+              </p>
+            </div>
+
+            <div style="text-align: center; margin-top: 16px; font-size: 10px;">
+              <p>Order ID: {{ orderDetails.orderId }}</p>
+              <p style="margin-top: 8px;">🍽️ Jafani Restaurant | Owner: Ameer Jafani</p>
+            </div>
+          </div>
+
+          <!-- Action Buttons -->
+          <div class="p-4 border-t border-gray-800 flex gap-4 no-print flex-wrap">
+            <button @click="printInvoice"
+              class="flex-1 min-w-32 bg-yellow-400 text-black font-bold py-3 rounded-lg hover:bg-yellow-300 transition-colors">
+              <i class="fas fa-print mr-2"></i>Print Receipt
+            </button>
+            <button @click="downloadInvoice"
+              class="flex-1 min-w-32 bg-gray-700 text-white py-3 rounded-lg hover:bg-gray-600 transition-colors">
+              <i class="fas fa-download mr-2"></i>Download
+            </button>
+            <button @click="shareOrderViaWhatsApp"
+              class="flex-1 min-w-32 bg-green-500 text-white font-bold py-3 rounded-lg hover:bg-green-600 transition-colors">
+              <i class="fab fa-whatsapp mr-2"></i>Share via WhatsApp
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Order Tracking Modal -->
+      <div v-if="showTrackOrder" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div class="bg-[#121212] rounded-xl w-full max-w-4xl modal-content"
+          style="width: 80%; max-height: 90vh; overflow-y: auto;">
+          <!-- Modal Header -->
+          <div class="p-4 border-b border-gray-800">
+            <div class="flex justify-between items-center">
+              <h2 class="text-xl font-bold text-yellow-400">
+                <i class="fas fa-search mr-2"></i>Track Your Order
+              </h2>
+              <button @click="closeTrackOrder" class="text-gray-400 hover:text-white">
+                <i class="fas fa-times text-xl"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Modal Body -->
+          <div class="p-6">
+            <div v-if="!trackingOrder">
+              <p class="text-gray-300 mb-4">Enter your order number to track its status</p>
+
+              <div class="mb-4">
+                <label class="block text-gray-400 text-sm mb-2">Order Number</label>
+                <input v-model="trackOrderId" type="text" placeholder="e.g., ORD1234567890"
+                  class="w-full px-4 py-3 rounded-lg bg-[#1a1a1a] text-white border border-gray-700 focus:border-yellow-400 focus:outline-none"
+                  @keyup.enter="trackOrder">
+              </div>
+
+              <div v-if="trackError" class="mb-4 p-3 bg-red-900 text-red-200 rounded-lg text-sm">
+                <i class="fas fa-exclamation-circle mr-2"></i>{{ trackError }}
+              </div>
+
+              <button @click="trackOrder" :disabled="!trackOrderId || trackingLoading"
+                class="w-full bg-yellow-400 text-black font-bold py-3 rounded-lg hover:bg-yellow-300 transition-colors disabled:opacity-50">
+                <span v-if="!trackingLoading">
+                  <i class="fas fa-search mr-2"></i>Track Order
+                </span>
+                <span v-else>
+                  <i class="fas fa-spinner fa-spin mr-2"></i>Searching...
+                </span>
+              </button>
+            </div>
+
+            <!-- Order Status Display -->
+            <div v-else>
+              <div class="bg-[#1a1a1a] rounded-lg p-4 mb-4">
+                <div class="flex justify-between items-start mb-3">
+                  <div>
+                    <p class="text-xs text-gray-400">Order Number</p>
+                    <p class="font-mono font-bold text-yellow-400">{{ trackingOrder.id }}</p>
+                  </div>
+                  <span
+                    :class="['px-3 py-1 rounded-full text-xs font-bold', getTrackingStatusClass(trackingOrder.status)]">
+                    {{ trackingOrder.status }}
+                  </span>
+                </div>
+
+                <div class="mb-3">
+                  <p class="text-xs text-gray-400">Customer Name</p>
+                  <p class="font-semibold">{{ trackingOrder.customerName }}</p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <p class="text-xs text-gray-400">Order Date</p>
+                    <p>{{ formatTrackingDate(trackingOrder.timestamp) }}</p>
+                  </div>
+                  <div>
+                    <p class="text-xs text-gray-400">Total Amount</p>
+                    <p class="font-bold text-green-400">Rs {{ trackingOrder.total }}</p>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Status Timeline -->
+              <div class="mb-4">
+                <h3 class="text-sm font-semibold text-gray-400 mb-3">Order Progress</h3>
+                <div class="relative">
+                  <div class="absolute left-4 top-0 bottom-0 w-0.5 bg-gray-700"></div>
+
+                  <!-- Status Steps -->
+                  <div class="space-y-3">
+                    <div v-for="step in getStatusSteps(trackingOrder)" :key="step.status" class="flex items-center">
+                      <div :class="['w-8 h-8 rounded-full flex items-center justify-center z-10', 
+                                  step.completed ? 'bg-green-500' : step.current ? 'bg-yellow-400' : 'bg-gray-700']">
+                        <i
+                          :class="['fas text-xs', step.icon, step.completed || step.current ? 'text-black' : 'text-gray-400']"></i>
+                      </div>
+                      <div class="ml-4 flex-1">
+                        <p
+                          :class="['font-semibold text-sm', step.completed || step.current ? 'text-white' : 'text-gray-500']">
+                          {{ step.label }}
+                        </p>
+                        <p v-if="step.time" class="text-xs text-gray-400">{{ formatTrackingTime(step.time) }}</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Order Items -->
+              <div class="bg-[#1a1a1a] rounded-lg p-3 mb-4">
+                <p class="text-sm font-semibold mb-2">Order Items ({{ trackingOrder.items.length }})</p>
+                <div class="text-sm space-y-1 max-h-32 overflow-y-auto">
+                  <div v-for="item in trackingOrder.items" :key="item.id" class="flex justify-between">
+                    <span>{{ item.quantity }}x {{ item.name }}</span>
+                    <span class="text-gray-400">Rs {{ item.price * item.quantity }}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Additional Info -->
+              <div v-if="trackingOrder.type === 'delivery' && trackingOrder.rider"
+                class="bg-blue-900/30 rounded-lg p-4 mb-4 border border-blue-900/50">
+                <p class="text-sm font-semibold text-blue-400 mb-2">
+                  <i class="fas fa-motorcycle mr-2"></i>Delivery Rider Information
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <p class="text-xs text-gray-400">Rider Name</p>
+                    <p class="text-sm font-semibold text-white">{{ trackingOrder.riderName || trackingOrder.rider }}</p>
+                  </div>
+                  <div v-if="trackingOrder.riderContact">
+                    <p class="text-xs text-gray-400">Contact Number</p>
+                    <a :href="'tel:' + trackingOrder.riderContact"
+                      class="text-sm font-semibold text-yellow-400 hover:text-yellow-300">
+                      <i class="fas fa-phone mr-1"></i>{{ trackingOrder.riderContact }}
+                    </a>
+                  </div>
+                </div>
+                <div v-if="trackingOrder.status === 'Out for Delivery'" class="mt-3 pt-3 border-t border-blue-900/30">
+                  <p class="text-xs text-gray-400 mb-1">Estimated Delivery Time</p>
+                  <p class="text-sm font-semibold text-green-400">30-45 minutes</p>
+                </div>
+              </div>
+
+              <button @click="resetTracking"
+                class="w-full bg-gray-700 text-white py-2 rounded-lg hover:bg-gray-600 transition-colors">
+                Track Another Order
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const { createApp } = Vue;
+
+      createApp({
+        data() {
+          return {
+            // Data
+            menuItems: [],
+            categories: [],
+            banners: [],
+            branches: [],
+            cart: [],
+
+            // UI State
+            activeCategory: '',
+            loading: true,
+            error: null,
+            isScrolling: false,
+            scrollTimeout: null,
+            currentSlide: 0,
+            sliderInterval: null,
+            showCart: false,
+            showCheckout: false,
+            showInvoice: false,
+            showLoginDropdown: false,
+            showTrackOrder: false,
+            orderType: 'delivery',
+            placingOrder: false,
+            loadingSamples: false,
+            orderDetails: null,
+
+            // Order Tracking
+            trackOrderId: '',
+            trackingOrder: null,
+            trackingLoading: false,
+            trackError: '',
+
+            // Forms
+            checkoutForm: {
+              orderType: 'delivery',
+              name: '',
+              phone: '',
+              email: '',
+              city: '',
+              area: '',
+              address: '',
+              branch: '',
+              notes: ''
+            }
+          }
+        },
+        computed: {
+          cartItemsCount() {
+            return this.cart.reduce((total, item) => total + item.quantity, 0);
+          },
+          cartTotal() {
+            return this.cart.reduce((total, item) => total + (item.price * item.quantity), 0);
+          },
+          deliveryCharge() {
+            return this.cartTotal < 999 ? 99 : 0;
+          },
+          orderTotal() {
+            return this.cartTotal + (this.checkoutForm.orderType === 'delivery' ? this.deliveryCharge : 0);
+          },
+          availableCities() {
+            return [...new Set(this.branches.map(b => b.city))];
+          },
+          filteredBranches() {
+            return this.branches.filter(b => b.city === this.checkoutForm.city);
+          },
+          selectedBranch() {
+            return this.branches.find(b => b.name === this.checkoutForm.branch);
+          }
+        },
+        methods: {
+          openLoginPage(page) {
+            // Construct the local URL which works with Firebase Hosting's clean URLs
+            const fullUrl = page + '.html';
+
+            // Open in new window
+            window.open(fullUrl, '_blank');
+
+            // Close the dropdown
+            this.showLoginDropdown = false;
+          },
+
+          async loadSampleData() {
+            this.loadingSamples = true;
+            try {
+              const sampleProducts = [
+                { name: 'Deep Pan Creamy Supreme', price: 1499, originalPrice: null, image: 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=400&h=400&fit=crop', badge: 'New', badgeType: 'green', servings: 3, discount: null, category: 'Popular!' },
+                { name: 'Sandwich Day Monday Deal', price: 749, originalPrice: 1098, image: 'https://images.unsplash.com/photo-1528735602780-2552fd46c7af?w=400&h=400&fit=crop', badge: null, badgeType: null, servings: null, discount: 32, category: 'Popular!' },
+                { name: 'Small Pizza', price: 299, originalPrice: 449, image: 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?w=400&h=400&fit=crop', badge: 'New', badgeType: 'green', servings: 1, discount: 33, category: 'Popular!' },
+                { name: 'Medium Pizza', price: 999, originalPrice: 1199, image: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=400&h=400&fit=crop', badge: 'New', badgeType: 'green', servings: 2, discount: 17, category: 'Popular!' },
+                { name: 'Family Feast Combo', price: 2499, originalPrice: 2999, image: 'https://images.unsplash.com/photo-1555072956-7758afb20e8f?w=400&h=400&fit=crop', badge: null, badgeType: null, servings: 4, discount: 17, category: 'Combo Box' },
+                { name: 'Party Pack Combo', price: 3999, originalPrice: null, image: 'https://images.unsplash.com/photo-1594179047519-f347310d3322?w=400&h=400&fit=crop', badge: 'New', badgeType: 'green', servings: 6, discount: null, category: 'Combo Box' },
+                { name: 'Double Cheese Burst', price: 1299, originalPrice: 1599, image: 'https://images.unsplash.com/photo-1588315029754-2dd089d39a1a?w=400&h=400&fit=crop', badge: null, badgeType: null, servings: 2, discount: 19, category: 'Crazy Doubles' },
+                { name: 'Twin Tower Burger', price: 899, originalPrice: null, image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=400&h=400&fit=crop', badge: 'New', badgeType: 'green', servings: 2, discount: null, category: 'Crazy Doubles' },
+                { name: 'Garlic Bread Supreme', price: 399, originalPrice: null, image: 'https://images.unsplash.com/photo-1573140401552-3fab0b24306f?w=400&h=400&fit=crop', badge: null, badgeType: null, servings: null, discount: null, category: 'Starters' },
+                { name: 'Chicken Wings BBQ', price: 599, originalPrice: 699, image: 'https://images.unsplash.com/photo-1608039829572-78524f79c4c7?w=400&h=400&fit=crop', badge: null, badgeType: null, servings: null, discount: 14, category: 'Starters' }
+              ];
+
+              const sampleBanners = [
+                { title: 'Weekend Special', subtitle: 'Get 30% off on all pizzas this weekend', image: 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=1200&h=600&fit=crop', link: '#', active: true },
+                { title: 'New Arrival', subtitle: 'Try our new Deep Pan Creamy Supreme', image: 'https://images.unsplash.com/photo-1513104890138-7c749659a591?w=1200&h=600&fit=crop', link: '#', active: true }
+              ];
+
+              const sampleBranches = [
+                { name: 'Main Branch', city: 'Karachi', area: 'Gulshan-e-Iqbal', address: 'Block 13-D, Main University Road', phone: '+92 321 1234567', timing: '11:00 AM - 11:00 PM', active: true },
+                { name: 'Defence Branch', city: 'Karachi', area: 'DHA Phase 6', address: 'Khayaban-e-Seher', phone: '+92 333 7654321', timing: '12:00 PM - 12:00 AM', active: true },
+                { name: 'Lahore Hub', city: 'Lahore', area: 'Gulberg III', address: 'MM Alam Road', phone: '+92 300 1122334', timing: '11:00 AM - 1:00 AM', active: true }
+              ];
+
+              for (const item of sampleProducts) await addMenuItem(item);
+              for (const banner of sampleBanners) await addBanner(banner);
+              for (const branch of sampleBranches) await addBranch(branch);
+
+              alert('Sample data added successfully! Refreshing page...');
+              window.location.reload();
+            } catch (error) {
+              console.error('Failed to load samples:', error);
+              alert('Error loading sample data. Check the console.');
+            } finally {
+              this.loadingSamples = false;
+            }
+          },
+
+          async fetchMenuItems() {
+            try {
+              this.loading = true;
+              this.error = null;
+
+              const items = await getMenuItems();
+              this.menuItems = items;
+            } catch (error) {
+              console.error('Error fetching menu items:', error);
+              this.error = 'Failed to load menu items. Please try again.';
+            } finally {
+              this.loading = false;
+            }
+          },
+
+          async fetchCategories() {
+            try {
+              const cats = await getCategories();
+
+              // Sort categories with "Popular!" first if it exists
+              const sortedCats = cats.sort((a, b) => {
+                if (a.toLowerCase().includes('popular')) return -1;
+                if (b.toLowerCase().includes('popular')) return 1;
+                return a.localeCompare(b);
+              });
+
+              this.categories = sortedCats;
+              if (sortedCats.length > 0) {
+                this.activeCategory = sortedCats[0];
+              }
+            } catch (error) {
+              console.error('Error fetching categories:', error);
+              this.categories = ['Popular!'];
+              this.activeCategory = 'Popular!';
+            }
+          },
+
+          async fetchBanners() {
+            try {
+              const banners = await getBanners();
+
+              this.banners = banners;
+              if (banners.length > 0) {
+                // Start auto-play after banners are loaded
+                this.$nextTick(() => {
+                  this.startSliderAutoPlay();
+                });
+              }
+            } catch (error) {
+              console.error('Error fetching banners:', error);
+            }
+          },
+
+          async fetchBranches() {
+            try {
+              const branches = await getBranches();
+
+              this.branches = branches;
+            } catch (error) {
+              console.error('Error fetching branches:', error);
+            }
+          },
+
+          getItemsByCategory(category) {
+            return this.menuItems.filter(item => item.category === category);
+          },
+
+          // Slider Methods
+          nextSlide() {
+            this.currentSlide = (this.currentSlide + 1) % this.banners.length;
+            this.resetAutoPlay();
+          },
+
+          previousSlide() {
+            this.currentSlide = this.currentSlide === 0 ? this.banners.length - 1 : this.currentSlide - 1;
+            this.resetAutoPlay();
+          },
+
+          startSliderAutoPlay() {
+            if (this.banners.length > 1) {
+              this.sliderInterval = setInterval(() => {
+                this.currentSlide = (this.currentSlide + 1) % this.banners.length;
+              }, 4000);
+            }
+          },
+
+          stopSliderAutoPlay() {
+            if (this.sliderInterval) {
+              clearInterval(this.sliderInterval);
+              this.sliderInterval = null;
+            }
+          },
+
+          resetAutoPlay() {
+            this.stopSliderAutoPlay();
+            this.startSliderAutoPlay();
+          },
+
+          // Cart Methods
+          addToCart(item) {
+            const existingItem = this.cart.find(cartItem => cartItem.id === item.id);
+
+            if (existingItem) {
+              existingItem.quantity++;
+            } else {
+              this.cart.push({ ...item, quantity: 1 });
+            }
+
+            this.saveCart();
+            this.showToast(`${item.name} added to cart!`);
+          },
+
+          updateQuantity(item, change) {
+            item.quantity += change;
+            if (item.quantity <= 0) {
+              this.removeFromCart(item);
+            } else {
+              this.saveCart();
+            }
+          },
+
+          removeFromCart(item) {
+            const index = this.cart.findIndex(cartItem => cartItem.id === item.id);
+            if (index > -1) {
+              this.cart.splice(index, 1);
+              this.saveCart();
+            }
+          },
+
+          saveCart() {
+            localStorage.setItem('cart', JSON.stringify(this.cart));
+          },
+
+          loadCart() {
+            const savedCart = localStorage.getItem('cart');
+            if (savedCart) {
+              this.cart = JSON.parse(savedCart);
+            }
+          },
+
+          proceedToCheckout() {
+            this.showCart = false;
+            this.showCheckout = true;
+            this.checkoutForm.orderType = this.orderType;
+          },
+
+          async placeOrder() {
+            // Validate form
+            if (!this.validateCheckoutForm()) {
+              alert('Please fill all required fields');
+              return;
+            }
+
+            this.placingOrder = true;
+
+            try {
+              const orderData = {
+                type: this.checkoutForm.orderType,
+                customerName: this.checkoutForm.name,
+                phone: this.checkoutForm.phone,
+                email: this.checkoutForm.email,
+                address: this.checkoutForm.address,
+                city: this.checkoutForm.city,
+                area: this.checkoutForm.area,
+                branch: this.checkoutForm.branch,
+                items: this.cart,
+                subtotal: this.cartTotal,
+                deliveryCharge: this.checkoutForm.orderType === 'delivery' ? this.deliveryCharge : 0,
+                total: this.orderTotal,
+                notes: this.checkoutForm.notes
+              };
+
+              const result = await submitOrder(orderData);
+
+              if (result.success) {
+                // Store order details for invoice
+                this.orderDetails = {
+                  orderId: result.orderId,
+                  timestamp: new Date().toISOString(),
+                  type: orderData.type,
+                  customerName: orderData.customerName,
+                  phone: orderData.phone,
+                  email: orderData.email,
+                  address: orderData.address,
+                  city: orderData.city,
+                  area: orderData.area,
+                  branch: orderData.branch,
+                  items: orderData.items,
+                  subtotal: orderData.subtotal,
+                  deliveryCharge: orderData.deliveryCharge,
+                  total: orderData.total
+                };
+
+                // Clear cart and show invoice
+                this.cart = [];
+                this.saveCart();
+                this.showCheckout = false;
+                this.showInvoice = true;
+                this.resetCheckoutForm();
+              } else {
+                alert(result.message || 'Failed to place order');
+              }
+            } catch (error) {
+              console.error('Error placing order:', error);
+              alert('Failed to place order. Please try again.');
+            } finally {
+              this.placingOrder = false;
+            }
+          },
+
+          validateCheckoutForm() {
+            const form = this.checkoutForm;
+
+            if (!form.name || !form.phone || !form.email) {
+              return false;
+            }
+
+            if (form.orderType === 'delivery') {
+              if (!form.city || !form.area || !form.address) {
+                return false;
+              }
+            } else {
+              if (!form.city || !form.branch) {
+                return false;
+              }
+            }
+
+            return true;
+          },
+
+          resetCheckoutForm() {
+            this.checkoutForm = {
+              orderType: 'delivery',
+              name: '',
+              phone: '',
+              email: '',
+              city: '',
+              area: '',
+              address: '',
+              branch: '',
+              notes: ''
+            };
+          },
+
+          showToast(message) {
+            // Simple toast notification
+            const toast = document.createElement('div');
+            toast.className = 'fixed bottom-4 right-4 bg-green-500 text-white px-4 py-2 rounded-lg z-50';
+            toast.textContent = message;
+            document.body.appendChild(toast);
+
+            setTimeout(() => {
+              toast.remove();
+            }, 3000);
+          },
+
+          scrollToCategory(category) {
+            this.isScrolling = true;
+            this.activeCategory = category;
+
+            if (this.scrollTimeout) {
+              clearTimeout(this.scrollTimeout);
+            }
+
+            const sectionRef = 'section-' + category;
+            const sections = this.$refs[sectionRef];
+            if (sections && sections[0]) {
+              const section = sections[0];
+              const yOffset = -80;
+              const y = section.getBoundingClientRect().top + window.pageYOffset + yOffset;
+
+              window.scrollTo({ top: y, behavior: 'smooth' });
+
+              this.scrollTimeout = setTimeout(() => {
+                this.isScrolling = false;
+              }, 1000);
+            }
+
+            this.scrollNavButtonIntoView(category);
+          },
+
+          scrollNavButtonIntoView(category) {
+            const btnRef = 'navBtn-' + category;
+            const buttons = this.$refs[btnRef];
+            if (buttons && buttons[0]) {
+              const button = buttons[0];
+              const container = this.$refs.navContainer;
+
+              const buttonLeft = button.offsetLeft;
+              const buttonWidth = button.offsetWidth;
+              const containerWidth = container.offsetWidth;
+              const scrollPosition = buttonLeft - (containerWidth / 2) + (buttonWidth / 2);
+
+              container.scrollTo({
+                left: scrollPosition,
+                behavior: 'smooth'
+              });
+            }
+          },
+
+          handleScroll() {
+            if (this.isScrolling) return;
+
+            const sections = this.categories.map(category => {
+              const sectionRef = 'section-' + category;
+              const sectionElements = this.$refs[sectionRef];
+              if (sectionElements && sectionElements[0]) {
+                const rect = sectionElements[0].getBoundingClientRect();
+                return {
+                  category: category,
+                  top: rect.top,
+                  bottom: rect.bottom
+                };
+              }
+              return null;
+            }).filter(s => s !== null);
+
+            const viewportHeight = window.innerHeight;
+            const viewportCenter = viewportHeight / 2;
+
+            let closestSection = null;
+            let closestDistance = Infinity;
+
+            sections.forEach(section => {
+              if (section.top < viewportCenter && section.bottom > 100) {
+                const distance = Math.abs(section.top - 100);
+                if (distance < closestDistance) {
+                  closestDistance = distance;
+                  closestSection = section;
+                }
+              }
+            });
+
+            if (closestSection && closestSection.category !== this.activeCategory) {
+              this.activeCategory = closestSection.category;
+              this.scrollNavButtonIntoView(closestSection.category);
+            }
+          },
+
+          handleImageError(event) {
+            event.target.src = 'https://placehold.co/400x400/121212/808080?text=No+Image';
+          },
+
+          // Invoice methods
+          formatReceiptDate(timestamp) {
+            const date = new Date(timestamp);
+            return date.toLocaleDateString('en-US', {
+              year: 'numeric',
+              month: '2-digit',
+              day: '2-digit'
+            });
+          },
+
+          formatReceiptTime(timestamp) {
+            const date = new Date(timestamp);
+            return date.toLocaleTimeString('en-US', {
+              hour: '2-digit',
+              minute: '2-digit',
+              second: '2-digit',
+              hour12: true
+            });
+          },
+
+          printInvoice() {
+            window.print();
+          },
+
+          downloadInvoice() {
+            // Create a blob from the receipt HTML
+            const receiptElement = document.getElementById('receipt-content');
+            const receiptHTML = receiptElement.outerHTML;
+
+            // Create a complete HTML document
+            const fullHTML = `
+            <!DOCTYPE html>
+            <html>
+            <head>
+              <meta charset="UTF-8">
+              <title>Invoice - ${this.orderDetails.orderId}</title>
+              <style>
+                body { margin: 0; padding: 20px; }
+                .receipt-paper {
+                  background: white;
+                  color: black;
+                  font-family: 'Courier New', monospace;
+                  width: 80mm;
+                  margin: 0 auto;
+                  padding: 10mm;
+                }
+                .receipt-line {
+                  border-bottom: 1px dashed #000;
+                  margin: 8px 0;
+                }
+                .receipt-double-line {
+                  border-bottom: 3px double #000;
+                  margin: 8px 0;
+                }
+              </style>
+            </head>
+            <body>
+              ${receiptHTML}
+            </body>
+            </html>
+          `;
+
+            // Create blob and download
+            const blob = new Blob([fullHTML], { type: 'text/html' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `invoice-${this.orderDetails.orderId}.html`;
+            a.click();
+            URL.revokeObjectURL(url);
+          },
+
+          shareOrderViaWhatsApp() {
+            const items = this.orderDetails.items.map(item =>
+              `• ${item.quantity}x ${item.name} - Rs ${item.price * item.quantity}`
+            ).join('\n');
+
+            const message = `Hello! 👋\n\n*Order Details* #${this.orderDetails.orderId}\n\n📋 *Items:*\n${items}\n\n💰 *Total:* Rs ${this.orderDetails.total}\n\n${this.orderDetails.type === 'delivery' ? `📍 *Delivery to:* ${this.orderDetails.address}, ${this.orderDetails.area}` : '🏪 *Pickup Order*'}\n\nThank you for your order! 🙏`;
+
+            sendWhatsAppNotification(this.orderDetails.phone, message);
+          },
+
+          closeInvoice() {
+            this.showInvoice = false;
+            this.orderDetails = null;
+          },
+
+          // Order Tracking Methods
+          async trackOrder() {
+            if (!this.trackOrderId) {
+              this.trackError = 'Please enter an order number';
+              return;
+            }
+
+            this.trackingLoading = true;
+            this.trackError = '';
+
+            try {
+              const result = await getOrderStatus(this.trackOrderId);
+
+              if (result.success) {
+                this.trackingOrder = result.order;
+              } else {
+                this.trackError = result.message || 'Order not found';
+              }
+            } catch (error) {
+              this.trackError = 'Failed to track order. Please try again.';
+            } finally {
+              this.trackingLoading = false;
+            }
+          },
+
+          resetTracking() {
+            this.trackingOrder = null;
+            this.trackOrderId = '';
+            this.trackError = '';
+          },
+
+          closeTrackOrder() {
+            this.showTrackOrder = false;
+            this.resetTracking();
+          },
+
+          getStatusSteps(order) {
+            const steps = [
+              { status: 'Pending', label: 'Order Placed', icon: 'fa-check', time: order.timestamp },
+              { status: 'Confirmed', label: 'Order Confirmed', icon: 'fa-clipboard-check', time: null },
+              { status: 'Preparing', label: 'Preparing Food', icon: 'fa-fire', time: order.kitchenTime },
+              { status: 'Ready', label: 'Ready for Pickup', icon: 'fa-box', time: null }
+            ];
+
+            if (order.type === 'delivery') {
+              steps.push(
+                { status: 'Out for Delivery', label: 'Out for Delivery', icon: 'fa-motorcycle', time: order.deliveryTime },
+                { status: 'Delivered', label: 'Delivered', icon: 'fa-check-circle', time: order.completedTime }
+              );
+            } else {
+              steps.push(
+                { status: 'Delivered', label: 'Picked Up', icon: 'fa-check-circle', time: order.completedTime }
+              );
+            }
+
+            const currentIndex = steps.findIndex(s => s.status === order.status);
+
+            return steps.map((step, index) => ({
+              ...step,
+              completed: index < currentIndex,
+              current: index === currentIndex
+            }));
+          },
+
+          getTrackingStatusClass(status) {
+            const classes = {
+              'Pending': 'bg-yellow-500 text-black',
+              'Confirmed': 'bg-blue-500 text-white',
+              'Preparing': 'bg-orange-500 text-white',
+              'Ready': 'bg-green-500 text-white',
+              'Out for Delivery': 'bg-purple-500 text-white',
+              'Delivered': 'bg-gray-500 text-white',
+              'Cancelled': 'bg-red-500 text-white'
+            };
+            return classes[status] || 'bg-gray-500 text-white';
+          },
+
+          formatTrackingDate(timestamp) {
+            return new Date(timestamp).toLocaleDateString('en-US', {
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric'
+            });
+          },
+
+          formatTrackingTime(timestamp) {
+            if (!timestamp) return '';
+            return new Date(timestamp).toLocaleTimeString('en-US', {
+              hour: '2-digit',
+              minute: '2-digit'
+            });
+          },
+
+          closeDropdowns(event) {
+            // Close dropdown if clicking outside
+            if (!event.target.closest('.relative')) {
+              this.showLoginDropdown = false;
+            }
+          }
+        },
+        mounted() {
+          // Load cart from localStorage
+          this.loadCart();
+
+          // Fetch all data
+          Promise.all([
+            this.fetchCategories(),
+            this.fetchMenuItems(),
+            this.fetchBanners(),
+            this.fetchBranches()
+          ]);
+
+          // Add scroll listener
+          window.addEventListener('scroll', this.handleScroll);
+        },
+        unmounted() {
+          window.removeEventListener('scroll', this.handleScroll);
+          this.stopSliderAutoPlay();
+        }
+      }).mount('#app');
+    </script>
+
+    <!-- Footer -->
+    <footer class="bg-[#121212] border-t border-gray-800 mt-12">
+      <div class="max-w-7xl mx-auto px-4 py-8">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <!-- About -->
+          <div>
+            <h3 class="text-lg font-bold text-yellow-400 mb-3">🍽️ Jafani Restaurant</h3>
+            <p class="text-gray-400 text-sm">Experience authentic flavors with quick and reliable delivery service.</p>
+            <p class="text-gray-500 text-sm mt-2"><strong>Owner:</strong> Ameer Jafani</p>
+          </div>
+          <!-- Contact -->
+          <div>
+            <h3 class="text-lg font-bold text-yellow-400 mb-3">📞 Contact Us</h3>
+            <p class="text-gray-400 text-sm mb-2"><strong>Admin Support:</strong><br><a href="tel:+919387762313"
+                class="text-yellow-400 hover:text-yellow-300">+91 9387762313</a></p>
+            <p class="text-gray-400 text-sm"><strong>Kitchen:</strong><br><a href="tel:+919142055902"
+                class="text-yellow-400 hover:text-yellow-300">+91 9142055902</a></p>
+          </div>
+          <!-- Hours -->
+          <div>
+            <h3 class="text-lg font-bold text-yellow-400 mb-3">⏰ Working Hours</h3>
+            <p class="text-gray-400 text-sm">Monday - Sunday<br>11:00 AM - 11:00 PM</p>
+            <p class="text-gray-500 text-sm mt-3">Same day delivery available</p>
+          </div>
+        </div>
+        <div class="border-t border-gray-800 mt-6 pt-6 text-center text-gray-500 text-sm">
+          <p>&copy; 2026 Jafani Restaurant. All rights reserved. | Quality Food • Fast Delivery</p>
+        </div>
+      </div>
+    </footer>
+</body>
+
+</html>
